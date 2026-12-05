@@ -27,6 +27,25 @@ docs/
     └── ms-user/                       documentation of the ms-user service
 ```
 
+## Confluence
+
+The documentation is also published in Confluence:
+[CommerceX Documentation](https://javadnazirli24.atlassian.net/wiki/spaces/SD/overview).
+**This `docs/` folder is the source of truth**; the Confluence pages are updated from it
+and do not sync automatically.
+
+Project-wide documents and each service's documents are kept apart there. Every section
+has an English folder with these documents and an Azerbaijani folder with plain-language
+explanations of them:
+
+| Section | English | Azərbaycanca |
+|---|---|---|
+| CommerceX (architecture, standards) | [CommerceX · English](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/98522) | [CommerceX · Azərbaycanca](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/197209) |
+| `ms-user` | [ms-user · English](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/197343) | [ms-user · Azərbaycanca](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/197215) |
+
+A new service gets the same layout under **Services**: a folder named after the service
+with a `<service> · English` and a `<service> · Azərbaycanca` folder.
+
 ## Reading guide
 
 | You are... | Read |

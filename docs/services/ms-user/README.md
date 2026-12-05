@@ -17,6 +17,12 @@ engineering standards that all services follow are in the
 [engineering standards](../../standards/engineering-standards.md).
 Where `ms-user` does not meet a standard, the standards mark it as an *ms-user deviation*.
 
+These documents are also in Confluence:
+[ms-user · English](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/197343) and
+plain-language explanations in Azerbaijani in
+[ms-user · Azərbaycanca](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/197215).
+This folder stays the source of truth (see [Confluence](../../README.md#confluence)).
+
 ## Contents
 
 | Area | Document | What you find there |
