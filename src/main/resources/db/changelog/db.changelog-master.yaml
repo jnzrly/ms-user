@@ -1,0 +1,5 @@
+# Master changelog: only includes other files, in order.
+# Never edit a changeset that has already been applied - add a new file instead.
+databaseChangeLog:
+  - include:
+      file: db/changelog/changes/001-create-users-table.yaml

@@ -1,0 +1,30 @@
+# Local infrastructure for the ms-user service. Usage: docker compose up -d
+# Values come from the .env file next to this file (see .env.example). The app reads
+# the same DB_* variables, so the database and the app can't drift apart.
+name: ms-user
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    container_name: ms-user-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
+      POSTGRES_USER: ${DB_USERNAME:?DB_USERNAME is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    ports:
+      # 127.0.0.1 only: reachable from this machine, not from the rest of the network
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18+ images keep data in a version-specific folder below /var/lib/postgresql
+      # (PGDATA=/var/lib/postgresql/19/docker), so the volume is mounted at the parent folder.
+      - ms-user-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ms-user-postgres-data:
+    name: ms-user-postgres-data

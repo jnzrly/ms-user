@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: ms-user
+
+  # Lets the app read the same .env file docker compose uses (if present).
+  # Real environment variables still take precedence over values in this file.
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ms_user}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}   # no default on purpose: the password must come from the environment
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 10000
+
+  jpa:
+    open-in-view: false        # no lazy loading from the web layer; transactions end in the service
+    hibernate:
+      ddl-auto: validate       # Liquibase owns the schema; Hibernate only checks it matches the entities
+
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+server:
+  port: ${SERVER_PORT:8080}

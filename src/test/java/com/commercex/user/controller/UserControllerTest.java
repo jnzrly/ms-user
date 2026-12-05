@@ -1,0 +1,175 @@
+package com.commercex.user.controller;
+
+import com.commercex.user.dto.request.CreateUserRequest;
+import com.commercex.user.dto.response.UserResponse;
+import com.commercex.user.entity.UserStatus;
+import com.commercex.user.exception.DuplicateEmailException;
+import com.commercex.user.exception.UserNotFoundException;
+import com.commercex.user.service.UserService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.endsWith;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Web-layer slice test: only the controller, JSON handling, validation and the
+ * global exception handler are loaded. The service is a mock.
+ */
+@WebMvcTest(UserController.class)
+class UserControllerTest {
+
+    private static final String VALID_BODY = """
+            {"firstName":"John","lastName":"Doe","username":"johndoe",
+             "email":"john@example.com","password":"secret-password"}
+            """;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private UserService userService;
+
+    @Test
+    void create_returns201WithLocationAndNoPassword() throws Exception {
+        UUID id = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now();
+        when(userService.create(any(CreateUserRequest.class))).thenReturn(new UserResponse(
+                id, "John", "Doe", "johndoe", "john@example.com", null, UserStatus.ACTIVE, now, now));
+
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", endsWith("/api/v1/users/" + id)))
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+    @Test
+    void create_returns400WithFieldErrorsWhenInvalid() throws Exception {
+        String body = """
+                {"firstName":"","lastName":"Doe","username":"jd",
+                 "email":"not-an-email","password":"short"}
+                """;
+
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Validation failed"))
+                .andExpect(jsonPath("$.errors.firstName").exists())
+                .andExpect(jsonPath("$.errors.username").exists())
+                .andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.password").value("must be at least 8 characters long"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void create_returns409WhenEmailTaken() throws Exception {
+        when(userService.create(any())).thenThrow(new DuplicateEmailException());
+
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void create_returns400ForMalformedJson() throws Exception {
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content("{oops"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Malformed request body"));
+    }
+
+    @Test
+    void getById_returns404WhenMissing() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(userService.getById(id)).thenThrow(new UserNotFoundException(id));
+
+        mockMvc.perform(get("/api/v1/users/{id}", id))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("User not found with id: " + id))
+                .andExpect(jsonPath("$.instance").value("/api/v1/users/" + id));
+    }
+
+    @Test
+    void getById_returns400ForInvalidUuid() throws Exception {
+        mockMvc.perform(get("/api/v1/users/not-a-uuid"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void unexpectedError_returns500WithoutInternalDetails() throws Exception {
+        when(userService.getAll()).thenThrow(new IllegalStateException("db password is hunter2"));
+
+        mockMvc.perform(get("/api/v1/users"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("An unexpected error occurred"));
+    }
+
+    @Test
+    void create_returns400WhenPasswordExceeds72Bytes() throws Exception {
+        // 40 characters, but 80 bytes in UTF-8: BCrypt would reject it with an exception
+        String body = """
+                {"firstName":"John","lastName":"Doe","username":"johndoe",
+                 "email":"john@example.com","password":"%s"}
+                """.formatted("ü".repeat(40));
+
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value("must be at most 72 bytes long (UTF-8)"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void create_returns400ForInvalidPhoneNumber() throws Exception {
+        String body = """
+                {"firstName":"John","lastName":"Doe","username":"johndoe",
+                 "email":"john@example.com","password":"secret-password","phoneNumber":"12-34"}
+                """;
+
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.phoneNumber").exists());
+    }
+
+    @Test
+    void update_returns400WithAllowedValuesForUnknownStatus() throws Exception {
+        String body = """
+                {"firstName":"John","lastName":"Doe","username":"johndoe",
+                 "email":"john@example.com","status":"DELETED"}
+                """;
+
+        mockMvc.perform(put("/api/v1/users/{id}", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Validation failed"))
+                .andExpect(jsonPath("$.errors.status").value("must be one of [ACTIVE, BLOCKED]"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void databaseConstraintViolation_returns409WithoutDatabaseDetails() throws Exception {
+        when(userService.create(any())).thenThrow(new DataIntegrityViolationException(
+                "duplicate key value violates unique constraint \"uk_users_email\" Key (email)=(john@example.com)"));
+
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("The request conflicts with existing data"));
+    }
+}
