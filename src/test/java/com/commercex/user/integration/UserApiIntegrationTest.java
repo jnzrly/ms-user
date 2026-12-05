@@ -172,6 +172,35 @@ class UserApiIntegrationTest {
         assertThat(offsetFromUtcNow).isLessThan(Duration.ofMinutes(1));
     }
 
+    @Test
+    void updateRefreshesUpdatedAtInResponseAndKeepsCreatedAt() throws Exception {
+        String id = createUser("johndoe", "john@example.com");
+        User before = userRepository.findById(UUID.fromString(id)).orElseThrow();
+        Thread.sleep(5); // make sure the clock has moved past createdAt
+
+        String update = """
+                {"firstName":"Johnny","lastName":"Doe","username":"johndoe",
+                 "email":"john@example.com","status":"ACTIVE"}
+                """;
+        String json = mockMvc.perform(put("/api/v1/users/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // The response already carries the new timestamp (saveAndFlush runs @PreUpdate) ...
+        LocalDateTime createdInResponse = LocalDateTime.parse(JsonPath.read(json, "$.createdAt"));
+        LocalDateTime updatedInResponse = LocalDateTime.parse(JsonPath.read(json, "$.updatedAt"));
+        assertThat(createdInResponse).isEqualTo(before.getCreatedAt());
+        assertThat(updatedInResponse).isAfter(before.getUpdatedAt());
+
+        // ... and it is exactly what was stored; createdAt never changes
+        User after = userRepository.findById(UUID.fromString(id)).orElseThrow();
+        assertThat(after.getUpdatedAt()).isEqualTo(updatedInResponse);
+        assertThat(after.getCreatedAt()).isEqualTo(before.getCreatedAt());
+        assertThat(after.getLastName()).isEqualTo("Doe");
+        assertThat(after.getFirstName()).isEqualTo("Johnny");
+    }
+
     // The safety net behind the service's checks: if two requests race past them,
     // the database constraint still rejects the duplicate.
     @Test

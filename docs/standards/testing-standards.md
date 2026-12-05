@@ -25,6 +25,31 @@ Every service has at least unit, web-layer and integration tests (**Standard** �
 | Assert both the result and important side effects (`verify(repository, never()).save(any())` after a rejected request). | **Proposed** |
 | Use `@ExtendWith(MockitoExtension.class)`. | **Proposed** |
 
+### Component tests
+
+Small classes with their own logic — mappers, DTO normalization, validation constraints,
+entity lifecycle callbacks, the exception handler, configuration beans — get their own unit
+tests in the same package, instead of being covered only indirectly through the service or
+HTTP tests. **Proposed** (as in `ms-user`).
+
+### Mutation-sensitive assertions
+
+A test must fail when the code it covers is changed in a small but wrong way (a boundary
+`<=` → `<`, a removed call, a condition forced to `true`). Rules, all **Proposed** (as in
+`ms-user`, measured with PIT at a 100 % mutation score):
+
+| Rule | Example |
+|---|---|
+| Test both sides of every limit: the last valid and the first invalid value. | username 50 ✔ / 51 ✘ |
+| Where a limit is in bytes, also test multi-byte characters. | 36 × `ü` ✔ / 37 × `ü` ✘ |
+| Give every field a distinct value in mapping tests; compare whole objects where possible. | `assertThat(response).isEqualTo(new UserResponse(...))` |
+| Test `null` and blank input explicitly. | `new CreateUserRequest(null, null, …)` |
+| Assert exact messages for validation and error responses. | `"must be at most 72 bytes long (UTF-8)"` |
+| Assert side effects **and their absence**. | `verifyNoInteractions(passwordEncoder)` after a rejected request |
+| Where logging is a requirement (diagnostics, no personal data), assert the log with `OutputCaptureExtension`. | constraint name logged, email not |
+| Cover the `else` branch of defensive conditions. | non-enum parse error → generic message |
+| Pin environment-dependent behaviour. | lower-casing under a Turkish default locale |
+
 ## 3. Web-layer (controller) tests
 
 | Rule | Status |
@@ -102,6 +127,7 @@ classes `<Domain>ApiIntegrationTest`. Test packages mirror the production packag
 | Topic | Current state |
 |---|---|
 | Code coverage measurement and thresholds (JaCoCo) | Not configured |
+| Mutation testing in the build (PIT plugin, minimum score) | Not configured; `ms-user` was measured manually with a Gradle init script (90/90 mutants killed), see [ms-user testing](../services/ms-user/technical/testing.md#running-pit-yourself) |
 | Architecture tests (ArchUnit) enforcing layering and module rules | Not used |
 | Contract tests between services | No inter-service communication yet |
 | Performance / load tests | None |

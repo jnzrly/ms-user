@@ -59,8 +59,16 @@ omitted).
     │               └── 001-create-users-table.yaml
     └── test/java/com/commercex
         ├── TestcontainersConfiguration.java        Throwaway PostgreSQL for tests
+        ├── common
+        │   ├── config/PasswordEncoderConfigTest.java       Unit tests (same package as the
+        │   ├── exception/GlobalExceptionHandlerTest.java   class under test)
+        │   └── validation/MaxBytesValidatorTest.java
         └── user
-            ├── service/UserServiceImplTest.java        Unit tests
+            ├── dto/request/UserRequestNormalizationTest.java
+            ├── dto/request/UserRequestValidationTest.java
+            ├── entity/UserTest.java
+            ├── mapper/UserMapperTest.java
+            ├── service/UserServiceImplTest.java        Unit tests (repository mocked)
             ├── controller/UserControllerTest.java      Web-layer tests
             └── integration/UserApiIntegrationTest.java End-to-end tests
 ```

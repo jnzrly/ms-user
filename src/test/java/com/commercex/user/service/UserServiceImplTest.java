@@ -18,7 +18,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -146,6 +149,80 @@ class UserServiceImplTest {
         assertThatThrownBy(() -> userService.update(id, updateRequest()))
                 .isInstanceOf(DuplicateEmailException.class);
         verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void create_doesNotHashPasswordWhenRequestIsRejected() {
+        // BCrypt is deliberately slow: rejected requests must not pay for it
+        when(userRepository.existsByEmail("john@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> userService.create(createRequest()))
+                .isInstanceOf(DuplicateEmailException.class);
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    void create_returnsWhatTheDatabaseSaved() {
+        // The response must come from the saved entity (it has the generated id), not the input
+        User saved = new User();
+        UUID id = UUID.randomUUID();
+        ReflectionTestUtils.setField(saved, "id", id);
+        saved.setUsername("johndoe");
+        when(passwordEncoder.encode(any())).thenReturn("hashed");
+        when(userRepository.save(any(User.class))).thenReturn(saved);
+
+        UserResponse response = userService.create(createRequest());
+
+        assertThat(response.id()).isEqualTo(id);
+    }
+
+    @Test
+    void getAll_mapsEveryUser() {
+        User first = new User();
+        first.setUsername("first");
+        User second = new User();
+        second.setUsername("second");
+        when(userRepository.findAll()).thenReturn(List.of(first, second));
+
+        assertThat(userService.getAll()).extracting(UserResponse::username).containsExactly("first", "second");
+    }
+
+    @Test
+    void getById_returnsTheUser() {
+        UUID id = UUID.randomUUID();
+        User user = new User();
+        user.setUsername("johndoe");
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+
+        assertThat(userService.getById(id).username()).isEqualTo("johndoe");
+    }
+
+    @Test
+    void delete_removesTheFoundUser() {
+        UUID id = UUID.randomUUID();
+        User user = new User();
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+
+        userService.delete(id);
+
+        verify(userRepository).delete(user);
+    }
+
+    @Test
+    void update_checksUniquenessAgainstOtherUsersOnly() {
+        // The *AndIdNot queries exclude the user being updated, so keeping your own
+        // username and email is allowed
+        UUID id = UUID.randomUUID();
+        User existing = new User();
+        when(userRepository.findById(id)).thenReturn(Optional.of(existing));
+        when(userRepository.saveAndFlush(existing)).thenReturn(existing);
+
+        userService.update(id, updateRequest());
+
+        verify(userRepository).existsByUsernameAndIdNot("johnny", id);
+        verify(userRepository).existsByEmailAndIdNot("johnny@example.com", id);
+        verify(userRepository, never()).existsByUsername(any());
+        verify(userRepository, never()).existsByEmail(any());
     }
 
     @Test

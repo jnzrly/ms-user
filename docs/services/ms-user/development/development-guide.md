@@ -103,7 +103,7 @@ If no standard annotation fits, a custom constraint is two small classes — see
 ## Verifying your change
 
 ```bash
-./gradlew build          # compiles, runs all 27+ tests, builds the jar
+./gradlew build          # compiles, runs all tests, builds the jar
 ```
 
 Then start the application and try the affected endpoints (see
