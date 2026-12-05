@@ -84,7 +84,9 @@ messaging, how calls are authenticated, and how failures are handled. Until then
 |---|---|
 | Gradle with Groovy DSL (`build.gradle`), always run through the wrapper (`./gradlew`). | **Standard** (ADR-002) |
 | Java toolchain declared in `build.gradle` (`JavaLanguageVersion.of(25)`). | **Standard** |
-| Versions of Spring-managed dependencies come from the Spring Boot BOM (`io.spring.dependency-management` plugin); do not pin them manually. | **Proposed** (as in `ms-user`) |
+| Versions of Spring-managed dependencies come from the Spring Boot BOM (`io.spring.dependency-management` plugin); do not write versions on individual dependencies. | **Proposed** (as in `ms-user`) |
+| A newer patch or minor release of a BOM-managed library (e.g. a security fix) is taken by overriding the BOM **property** in `build.gradle` (`ext['postgresql.version'] = '42.7.15'`), with a comment giving the Spring Boot default. Remove the override once Spring Boot ships that version or a newer one. Run the full build and start the application after every override. | **Standard** (owner decision: `ms-user` overrides Tomcat, Jackson, Hibernate ORM, Hibernate Validator, PostgreSQL JDBC, Logback and Mockito) |
+| Overrides stay within the major version Spring Boot manages (e.g. Jackson 3.1.x, not a jump the BOM was not tested with), unless an ADR says otherwise. | **Proposed** |
 | Use Spring Boot starters where they exist (e.g. `spring-boot-starter-liquibase`). | **Proposed** |
 | Only add dependencies that are used. | **Standard** — **ms-user deviation:** `testcontainers-junit-jupiter` is declared but not used |
 | `group = 'com.commercex'`, `rootProject.name = 'ms-<domain>'`. | **Proposed** (as in `ms-user`) |
