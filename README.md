@@ -10,6 +10,9 @@ step and will later move to microservices and event-driven architecture.
 >   standards for all services.
 > - [`docs/services/ms-user/`](docs/services/ms-user/README.md) — this service: API reference,
 >   configuration, migrations, testing and a step-by-step local setup guide.
+> - [Confluence](https://javadnazirli24.atlassian.net/wiki/spaces/SD/overview) — the same
+>   documentation in Confluence, plus plain-language explanations in Azerbaijani. The
+>   `docs/` folder stays the source of truth.
 
 | | |
 |---|---|
