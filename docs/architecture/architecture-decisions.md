@@ -1,0 +1,423 @@
+# Architecture Decision Records (ADR)
+
+This file records the architectural decisions of CommerceX: what was decided, why, and
+what follows from it.
+
+## How to read this file
+
+| Status | Meaning |
+|---|---|
+| **Accepted** | Decided. The project owner required it or explicitly approved it. All services follow it. |
+| **Proposed** | Implemented in `ms-user` or recommended, but **not yet explicitly approved** as a project-wide rule. New services follow it by default; the owner can accept, change or reject it. |
+| **Deprecated** | No longer valid; kept for history. (None yet.) |
+
+**Evidence.** Each decision names its source, so it can be checked:
+
+| Source | What it is |
+|---|---|
+| *Phase 1 brief* | The owner's original specification for project initialization and the user module |
+| *Rename request* | The owner's request to name the service `ms-user` and rename the database accordingly |
+| *ms-user review* | The code review whose recommendations the owner approved in full |
+| *Version upgrade* | The owner's request to move to Java 25 and PostgreSQL 19 |
+| *Standards brief* | The owner's brief that requested these architecture standards |
+| *ms-user implementation* | Code that exists, but whose design was chosen during implementation without separate approval |
+
+**Changing a decision.** Add a new ADR (or change the status of an existing one to
+*Deprecated* with a reference to its replacement). Do not silently edit the decision text of
+an accepted ADR.
+
+## Index
+
+| ADR | Title | Status |
+|---|---|---|
+| [001](#adr-001-independent-services-each-owning-its-database) | Independent services, each owning its database | Accepted |
+| [002](#adr-002-baseline-technology-stack) | Baseline technology stack | Accepted |
+| [003](#adr-003-layered-package-structure-inside-each-service) | Layered package structure inside each service | Accepted |
+| [004](#adr-004-liquibase-owns-the-schema-hibernate-only-validates) | Liquibase owns the schema; Hibernate only validates | Accepted |
+| [005](#adr-005-uuid-primary-keys) | UUID primary keys | Accepted |
+| [006](#adr-006-timestamps-are-utc-localdatetime) | Timestamps are UTC `LocalDateTime` | Accepted |
+| [007](#adr-007-case-insensitive-user-identifiers) | Case-insensitive user identifiers | Accepted |
+| [008](#adr-008-bcrypt-password-hashing-without-spring-security-for-now) | BCrypt password hashing, without Spring Security for now | Accepted |
+| [009](#adr-009-configuration-and-secrets-through-environment-variables) | Configuration and secrets through environment variables | Accepted |
+| [010](#adr-010-no-shared-libraries-between-services-for-now) | No shared libraries between services (for now) | Accepted |
+| [011](#adr-011-introduce-technologies-only-when-a-requirement-needs-them) | Introduce technologies only when a requirement needs them | Accepted |
+| [012](#adr-012-path-based-api-versioning) | Path-based API versioning | Accepted |
+| [013](#adr-013-rfc-9457-problem-details-as-the-error-format) | RFC 9457 Problem Details as the error format | Proposed |
+| [014](#adr-014-hand-written-mappers) | Hand-written mappers | Proposed |
+| [015](#adr-015-java-records-for-dtos) | Java records for DTOs | Proposed |
+| [016](#adr-016-integration-tests-against-real-postgresql-with-testcontainers) | Integration tests against real PostgreSQL with Testcontainers | Proposed |
+| [017](#adr-017-one-env-file-shared-by-docker-compose-and-the-application) | One `.env` file shared by Docker Compose and the application | Proposed |
+| [018](#adr-018-java-package-root-for-services) | Java package root for services | Proposed |
+
+Topics that have **no decision yet** are listed under [Open questions](#open-questions).
+
+---
+
+## ADR-001: Independent services, each owning its database
+
+**Status:** Accepted — *Standards brief*, *Rename request*
+
+**Context.** The Phase 1 brief started CommerceX as a modular monolith with the goal of
+evolving into microservices, and asked for module boundaries that allow later extraction.
+The first module was then named and built as a service (`ms-user`), and the standards brief
+lists further services (`ms-auth`, `ms-product`, `ms-inventory`, `ms-cart`, `ms-order`,
+`ms-payment`, `ms-notification`) and requires independent database ownership.
+
+**Decision.**
+
+- Each CommerceX service is a separate Spring Boot application named `ms-<domain>`.
+- Each service owns exactly one database. **No other service reads or writes it.**
+- There is **no shared database** between services.
+- A service's data is only available to others through that service's API.
+
+**Consequences.**
+
+- Services can be changed, deployed and scaled independently.
+- Data that spans services cannot be joined in SQL; it must be fetched through APIs (or,
+  later, events). How services communicate is **not decided yet** (see
+  [Open questions](#open-questions)).
+- `ms-user` still has the internal package layout of the original modular-monolith plan
+  (`common` + `user` module). That layout is compatible with this decision; see ADR-003
+  and ADR-018.
+
+## ADR-002: Baseline technology stack
+
+**Status:** Accepted — *Phase 1 brief*, *Version upgrade*
+
+**Context.** All services should be built with the same tools so that developers can move
+between them and knowledge is reused.
+
+**Decision.**
+
+| Concern | Choice |
+|---|---|
+| Language | Java **25** |
+| Framework | Spring Boot (currently 4.2.0): Spring Web MVC, Spring Data JPA |
+| Database | PostgreSQL **19** |
+| Schema migrations | Liquibase |
+| Build | Gradle with Groovy DSL, via the Gradle wrapper |
+| Boilerplate | Lombok |
+| Validation | Jakarta Bean Validation |
+| Local infrastructure | Docker / Docker Compose |
+
+**Consequences.**
+
+- A service that needs something different (e.g. another database type) requires its own
+  ADR.
+- Upgrades (Java, Spring Boot, PostgreSQL) should be done for all services together, so the
+  stack stays uniform.
+- A PostgreSQL major-version upgrade needs a data migration (dump/restore); data volumes
+  of different major versions are incompatible.
+
+## ADR-003: Layered package structure inside each service
+
+**Status:** Accepted — *Phase 1 brief*
+
+**Context.** Business logic must stay separate from HTTP and persistence code, so that it
+is testable and changes in one layer do not ripple through the others.
+
+**Decision.** Each service uses the layers controller → service → repository, with DTOs at
+the API boundary and a dedicated mapper:
+
+```text
+<root package>
+├── common
+│   ├── config
+│   ├── exception
+│   └── (validation, response — only when needed)
+└── <domain>
+    ├── controller
+    ├── service
+    │   └── impl
+    ├── repository
+    ├── entity
+    ├── dto
+    │   ├── request
+    │   └── response
+    ├── mapper
+    └── exception
+```
+
+- Controllers contain no business logic and never touch repositories or entities.
+- Business rules and transactions live in the service implementation.
+- Services expose an interface (`<Domain>Service`) with an implementation in
+  `service.impl` (`<Domain>ServiceImpl`).
+- Entities never appear in API requests or responses.
+- Dependencies are injected through constructors only.
+
+**Consequences.** More files than a "controller talks to repository" approach, but each
+class has one job and can be tested alone. The root package name is decided in ADR-018.
+
+## ADR-004: Liquibase owns the schema; Hibernate only validates
+
+**Status:** Accepted — *Phase 1 brief* (Liquibase, no `ddl-auto=update`), *ms-user review*
+(explicit rollback blocks)
+
+**Context.** Hibernate's `ddl-auto=update` cannot rename or drop columns or migrate data,
+leaves no history, and can produce different schemas in different environments.
+
+**Decision.**
+
+- Every schema change is a Liquibase changeset in version control.
+- `spring.jpa.hibernate.ddl-auto` is `validate`: Hibernate checks the entities against the
+  schema at startup and never changes it.
+- Applied changesets are never edited; corrections are new changesets.
+- Changesets that Liquibase cannot undo automatically (e.g. raw `sql`) get an explicit
+  `rollback` block.
+
+**Consequences.** Schema changes take a little more effort (changelog + entity), but they
+are reviewable, repeatable and fail fast: a mismatch between entity and schema stops the
+application at startup.
+
+## ADR-005: UUID primary keys
+
+**Status:** Accepted — *Phase 1 brief* (UUID primary key for users)
+
+**Context.** Ids are exposed in URLs and will be referenced across services.
+
+**Decision.** Entities use `UUID` primary keys (PostgreSQL type `UUID`). In `ms-user` the
+value is generated by Hibernate on first save (`@GeneratedValue(strategy =
+GenerationType.UUID)`, random UUIDs).
+
+**Consequences.**
+
+- Ids are not guessable or countable (unlike `1, 2, 3, ...`) and can be created without
+  asking the database, which simplifies future cross-service references.
+- UUIDs are larger than numeric ids and random UUIDs give less index locality. This is not
+  a concern at the current scale. Whether to use time-ordered UUIDs (UUIDv7) in future
+  services is **not yet standardized**.
+
+## ADR-006: Timestamps are UTC `LocalDateTime`
+
+**Status:** Accepted — *Phase 1 brief* (`createdAt`/`updatedAt` as `LocalDateTime`),
+*ms-user review* (always UTC)
+
+**Context.** `LocalDateTime` and PostgreSQL `TIMESTAMP` carry no time zone. When servers
+in different time zones write the current local time, stored values become ambiguous.
+
+**Decision.**
+
+- Audit timestamps are `LocalDateTime` fields stored in `TIMESTAMP` (without time zone)
+  columns and **always contain UTC** (`LocalDateTime.now(ZoneOffset.UTC)`).
+- They are truncated to microseconds, PostgreSQL's precision.
+
+**Consequences.**
+
+- Values are unambiguous as long as every writer follows the rule.
+- The API returns them without an offset (e.g. `2026-12-05T16:01:40.488404`); clients must
+  know they are UTC. `Instant` with `TIMESTAMPTZ` would make this explicit; switching would
+  need a new ADR and a migration.
+
+## ADR-007: Case-insensitive user identifiers
+
+**Status:** Accepted — *ms-user review*
+
+**Context.** With case-sensitive comparison, `JohnDoe` and `johndoe` could be two different
+users, which allows impersonation. The same is true for email addresses.
+
+**Decision.** `ms-user` lower-cases (with `Locale.ROOT`) and trims usernames and emails
+before validation, uniqueness checks and storage.
+
+**Consequences.** Users cannot choose the capitalization of their username. The database
+unique constraints stay simple (on the lower-cased value). This decision covers `ms-user`'s
+identifiers; whether other services apply the same rule to their own identifiers (e.g.
+product SKUs) is decided per case.
+
+## ADR-008: BCrypt password hashing, without Spring Security for now
+
+**Status:** Accepted — *Phase 1 brief* (BCrypt; no Spring Security/JWT in Phase 1),
+*ms-user review* (72-byte limit)
+
+**Context.** Passwords must never be stored in plain text. Authentication and authorization
+were explicitly postponed to a later phase.
+
+**Decision.**
+
+- Passwords are hashed with BCrypt (`BCryptPasswordEncoder`, default strength 10) before
+  they are stored.
+- Only the `spring-security-crypto` library is used — not Spring Security's filter chain.
+- Password input is limited to 72 **bytes** (BCrypt's maximum), validated before hashing.
+- Password hashes are never returned by any API and never logged.
+
+**Consequences.** All endpoints are currently unauthenticated. Introducing Spring Security
+and JWT is a future decision (see [Open questions](#open-questions)); it will need its own
+ADR.
+
+## ADR-009: Configuration and secrets through environment variables
+
+**Status:** Accepted — *Phase 1 brief* (credentials via environment variables, no hardcoded
+passwords, `.env.example`), *ms-user review* (one set of `DB_*` variables)
+
+**Context.** Configuration that differs between environments (hosts, ports, credentials)
+must not be compiled into the application, and secrets must not be committed.
+
+**Decision.**
+
+- Environment-specific values come from environment variables, referenced in
+  `application.yml` as `${NAME}` or `${NAME:default}`.
+- Secrets (passwords) have **no default** in `application.yml`.
+- Each service has a committed `.env.example` with placeholder values; the real `.env` is
+  git-ignored.
+- Docker Compose and the application use the **same** `DB_*` variable names
+  (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`).
+
+**Consequences.** One source of truth per environment. Production deployments must provide
+the variables (how — secret manager, orchestrator — is not decided yet).
+
+## ADR-010: No shared libraries between services (for now)
+
+**Status:** Accepted — *Standards brief* ("do not create unnecessary shared libraries")
+
+**Context.** Shared libraries couple services: a change forces coordinated releases, and
+the library tends to collect business logic.
+
+**Decision.**
+
+- Each service keeps its own `common` package (exception base classes, global exception
+  handler, configuration).
+- Similar code in several services is **copied**, not extracted, until there is a concrete
+  need that justifies a shared library — and then only through a new ADR.
+- Business logic and entities are never shared.
+
+**Consequences.** Some infrastructure code (e.g. the global exception handler) will exist
+in several services and can drift apart. The [standards](../standards/engineering-standards.md)
+describe how it should look so the copies stay consistent.
+
+## ADR-011: Introduce technologies only when a requirement needs them
+
+**Status:** Accepted — *Phase 1 brief*, *Standards brief*
+
+**Context.** The roadmap mentions Spring AI, Spring Cloud, MongoDB, Apache Cassandra,
+Apache Kafka and RabbitMQ.
+
+**Decision.** None of these is used yet. A technology is introduced only when a concrete
+requirement needs it, with an ADR that explains the requirement, alternatives and
+consequences. Being on the roadmap is not a reason.
+
+**Consequences.** The system stays simple until complexity is justified. The roadmap is a
+list of candidates, not a commitment.
+
+## ADR-012: Path-based API versioning
+
+**Status:** Accepted — *Phase 1 brief* (base endpoint `/api/v1/users`)
+
+**Decision.** REST endpoints are served under `/api/v<major>/...`, starting with `v1`.
+A breaking change gets a new major version; non-breaking additions stay in the current
+version.
+
+**Consequences.** Versions are visible and easy to route. How long an old version is kept
+after a new one is released is **not yet standardized**.
+
+## ADR-013: RFC 9457 Problem Details as the error format
+
+**Status:** Proposed — *ms-user implementation*
+
+**Context.** The Phase 1 brief asked for "consistent and meaningful API error responses"
+without prescribing a format, and listed a `common.response` package. `ms-user` uses
+Spring's built-in `ProblemDetail` (RFC 9457) instead of a custom error class, and the
+`common.response` package was not created.
+
+**Decision (proposed).** All services return errors as RFC 9457 Problem Details
+(`application/problem+json`) with `status`, `title`, `detail`, `instance`, and an `errors`
+object for field validation errors. Details:
+[Error handling standards](../standards/error-handling-standards.md).
+
+**Consequences.** A standard format that Spring supports natively, so Spring's own errors
+(wrong method, wrong content type) have the same shape. Not chosen yet: machine-readable
+error codes.
+
+## ADR-014: Hand-written mappers
+
+**Status:** Proposed — *ms-user implementation*
+
+**Context.** The Phase 1 brief required a dedicated mapper class but no tool. The pre-Phase-1
+code used MapStruct; `ms-user` replaced it with a hand-written `@Component`.
+
+**Decision (proposed).** Mappers are plain Java classes. MapStruct (or another generator) is
+only introduced if mapping code becomes large and repetitive, with an ADR.
+
+**Consequences.** No annotation processor and every mapping is visible; more code to write
+for large DTOs.
+
+## ADR-015: Java records for DTOs
+
+**Status:** Proposed — *ms-user implementation*
+
+**Decision (proposed).** Request and response DTOs are Java `record`s. Input normalization
+(trimming, lower-casing) happens in the record's compact constructor, so validation sees the
+normalized value.
+
+**Consequences.** DTOs are immutable and need no Lombok. Records cannot be partially
+constructed, which fits `PUT` (full replacement) but would need a different approach for a
+future `PATCH`.
+
+## ADR-016: Integration tests against real PostgreSQL with Testcontainers
+
+**Status:** Proposed — *ms-user implementation*
+
+**Context.** The pre-Phase-1 code tested against H2 with `ddl-auto=create-drop`, which
+neither runs the Liquibase changelogs nor behaves exactly like PostgreSQL.
+
+**Decision (proposed).** Integration tests start a throwaway PostgreSQL container of the
+same image as Docker Compose via Testcontainers and `@ServiceConnection`. In-memory
+databases (H2) are not used.
+
+**Consequences.** Tests exercise the real migrations, constraints and SQL dialect. Docker
+must be running for the full test suite.
+
+## ADR-017: One `.env` file shared by Docker Compose and the application
+
+**Status:** Proposed — *ms-user implementation*
+
+**Decision (proposed).** `application.yml` imports `.env` with
+`spring.config.import: optional:file:.env[.properties]`, so the same file configures Docker
+Compose and the application during local development. Real environment variables take
+precedence.
+
+**Consequences.** Simple local setup. The file is resolved relative to the **working
+directory**; starting the application from another directory fails with an unclear
+authentication error.
+
+## ADR-018: Java package root for services
+
+**Status:** Proposed — *ms-user implementation*
+
+**Context.** `ms-user` uses the root package `com.commercex` with sub-packages `common`
+and `user` and the main class `com.commercex.MsUserApplication` — the layout of the original
+modular-monolith plan. In separate services, every service would then have its own
+`com.commercex.common` package.
+
+**Decision (proposed).** Keep this layout for all services: root package `com.commercex`,
+main class `com.commercex.Ms<Domain>Application`, shared infrastructure in
+`com.commercex.common`, domain code in `com.commercex.<domain>`.
+
+**Alternative.** A service-specific root (`com.commercex.user`, `com.commercex.product`)
+would make class names unique across services (useful if code is ever shared or services are
+merged) but would require moving all `ms-user` packages.
+
+**Consequences.** Needs an explicit choice before `ms-auth` is created, because changing
+it later means moving packages in every service.
+
+---
+
+## Open questions
+
+Topics with **no decision**. Do not settle them implicitly in code; raise them with the
+project owner and record the outcome as an ADR.
+
+| Topic | Why it matters / current state |
+|---|---|
+| Repository layout for multiple services | The repository root currently **is** `ms-user`. Adding `ms-auth` needs a decision: one repository with a folder per service (and how the Gradle build is organized), or one repository per service. |
+| Communication between services | Synchronous REST, asynchronous messaging (Kafka/RabbitMQ are on the roadmap), or both — and for which interactions. Nothing exists yet. |
+| Authentication and authorization design | Role of `ms-auth`, token format (JWT is mentioned in the roadmap), how other services validate requests, where user credentials live (currently in `ms-user`). |
+| Local port allocation | Which HTTP and database ports each service uses locally so several can run at once. |
+| Pagination response format | See [API standards](../standards/api-standards.md#6-pagination-and-sorting). |
+| Response envelope | The Phase 1 brief listed a `common.response` package; `ms-user` returns resources directly without a wrapper. |
+| Machine-readable error codes | Clients currently distinguish errors by `detail` text. |
+| Optimistic locking (`@Version`) | Not used; concurrent updates overwrite each other. |
+| Soft delete vs hard delete | `ms-user` deletes rows permanently. |
+| Logging format and correlation ids | Plain Spring Boot console logging today; no request ids. |
+| Health checks and metrics (Actuator) | Not used. |
+| Containerizing the services (Dockerfile) and deployment | Only PostgreSQL runs in Docker today. |
+| API description (OpenAPI) | Not generated. |
+| Strictness of JSON input | Unknown fields are ignored and some type coercions are accepted (see [API standards](../standards/api-standards.md#3-request-dtos)). |
