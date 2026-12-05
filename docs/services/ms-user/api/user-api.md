@@ -28,11 +28,15 @@ endpoint, and no other paths (no Actuator, no Swagger UI).
 | `Content-Type` | Requests with a body (`POST`, `PUT`) | `application/json` (required; anything else → `415`) |
 | `Accept` | Optional | `application/json` or `*/*`. Other types such as `application/xml` → `406`. |
 | `Accept-Language` | Optional | Language of **validation messages** (e.g. `de` → German). Default: English. |
+| `X-Request-Id` | Optional | Your id for the request: 1–64 letters, digits, `-` or `_`. Returned unchanged; any other value is replaced by a new UUID. |
 
 Responses use:
 
 - `Content-Type: application/json` for successful responses.
 - `Content-Type: application/problem+json` for errors (see [Error handling](error-handling.md)).
+- `X-Request-Id` on **every** response (success and errors): your value, or a generated UUID
+  such as `X-Request-Id: 3f2a6c1e-8d4b-4c1a-9e57-2b6f0d9a1c44`. All server log lines of the
+  request carry it, so quote it when reporting a problem.
 
 ### The user object (`UserResponse`)
 

@@ -2,15 +2,15 @@
 
 ## Overview
 
-The project has **121 automated tests** (counting each parameterized case) in four layers.
+The project has **131 automated tests** (counting each parameterized case) in four layers.
 Each layer tests something different and runs at a different speed.
 
 ```mermaid
 flowchart BT
-    comp["Component unit tests (86)<br/>DTO normalization + validation, mapper, entity,<br/>exception handler, validator, config — no Spring, no DB"]
-    unit["Service unit tests — UserServiceImplTest (15)<br/>business rules, repository mocked"]
-    web["Web-layer tests — UserControllerTest (12)<br/>HTTP, JSON, validation, error format; service mocked"]
-    it["Integration tests — UserApiIntegrationTest (8)<br/>full application + real PostgreSQL + Liquibase"]
+    comp["Component unit tests (92)<br/>DTO normalization + validation, mapper, entity,<br/>exception handler, validator, config, request filter — no Spring, no DB"]
+    unit["Service unit tests — UserServiceImplTest (17)<br/>business rules, repository mocked"]
+    web["Web-layer tests — UserControllerTest (13)<br/>HTTP, JSON, validation, error format; service mocked"]
+    it["Integration tests — UserApiIntegrationTest (9)<br/>full application + real PostgreSQL + Liquibase"]
     comp --> unit --> web --> it
 ```
 
@@ -19,6 +19,7 @@ flowchart BT
 | `common.config.PasswordEncoderConfigTest` | Unit | none | none | The encoder is BCrypt (cost 10), salts every hash, matches only the original |
 | `common.exception.GlobalExceptionHandlerTest` | Unit | none | none | Log contents, parser-error branches and `instance` handling that HTTP tests cannot observe |
 | `common.validation.MaxBytesValidatorTest` | Unit (real Bean Validation) | none | none | `@MaxBytes` counts UTF-8 bytes, exactly at the limit is valid, `null` is valid |
+| `common.web.RequestLoggingFilterTest` | Unit (mock servlet objects) | none | none | Request id is generated or accepted, unsafe ids are replaced, MDC is set and cleared, the request line has no query string |
 | `user.dto.request.UserRequestNormalizationTest` | Unit | none | none | Trim / lower-case / blank → `null`; password untouched; `null` safe; locale-independent |
 | `user.dto.request.UserRequestValidationTest` | Unit (real Bean Validation) | none | none | Every field rule on both sides of its limit, with exact messages |
 | `user.entity.UserTest` | Unit | none | none | `@PrePersist` / `@PreUpdate`: UTC, microseconds, default status |
@@ -183,9 +184,10 @@ red on the source line it changed.
 | `UserRequestValidationTest` (45) | Valid requests pass; every missing required field is reported; names 50 ✔ / 51 ✘ (after trimming), whitespace-only ✘; username 3 and 50 ✔, 2 and 51 ✘, allowed/forbidden characters, readable pattern message; email 100 ✔ / 101 ✘, malformed ✘; password 7 ✘ (exact message), 8 and 72 ✔, 73 bytes ✘, 36 × `ü` ✔ / 37 × `ü` ✘, blank ✘; phone missing/blank/7/15 digits (with and without `+`) ✔, 6/16 digits and other formats ✘ with exact message; update requires every field except phone and applies the same field rules |
 | `UserTest` (5) | `onCreate`: both timestamps equal, UTC, truncated to microseconds; status defaults to `ACTIVE` but a preset `BLOCKED` is kept; `onUpdate`: refreshes `updatedAt` (UTC, microseconds), keeps `createdAt` |
 | `UserMapperTest` (7) | `toEntity` copies all five fields and leaves password, id, status and timestamps unset; `updateEntity` overwrites all six editable fields, clears the phone with `null`, keeps password, id and `createdAt`; `toResponse` equals the expected complete `UserResponse`; list mapping keeps order; empty list |
+| `RequestLoggingFilterTest` (6) | No header → UUID; valid client id kept; 64 characters ✔ / 65 ✘, line breaks and spaces replaced; MDC holds the id inside the chain and is empty afterwards; `POST /api/v1/users -> 201` logged without the query string; chain throws → `-> 500` logged and MDC cleared |
 | `GlobalExceptionHandlerTest` (11) | Constraint violation: `409`, generic detail, `instance`, constraint name logged, email **not** logged, `'unknown'` when no constraint is known; unreadable body: enum value → field name and allowed values (also for a nested path `account.status`), non-enum invalid value / unknown target type / broken JSON → `Malformed request body`; `handleExceptionInternal` adds the path as `instance`, keeps an existing one, skips non-servlet requests, leaves non-`ProblemDetail` bodies alone |
 
-### `UserServiceImplTest` (unit, 15 tests)
+### `UserServiceImplTest` (unit, 17 tests)
 
 The repository and `PasswordEncoder` are Mockito mocks; `UserMapper` is the real class.
 
@@ -206,8 +208,10 @@ The repository and `PasswordEncoder` are Mockito mocks; `UserMapper` is the real
 | `update_throwsWhenMissing` | Unknown id → `UserNotFoundException`; nothing saved |
 | `delete_removesTheFoundUser` | The found entity is passed to `delete` |
 | `delete_throwsWhenMissing` | Unknown id → `UserNotFoundException`; nothing deleted |
+| `changesAreLoggedWithTheIdButNoPersonalData` | Create, update and delete log the user id (and the new status); email, username, phone and password never appear |
+| `changesAreLoggedOnlyAfterTheTransactionCommitted` | With an active transaction the delete is logged only after `afterCommit` |
 
-### `UserControllerTest` (web slice, 12 tests)
+### `UserControllerTest` (web slice, 13 tests)
 
 | Test | Scenario |
 |---|---|
@@ -222,12 +226,14 @@ The repository and `PasswordEncoder` are Mockito mocks; `UserMapper` is the real
 | `getById_returns404WhenMissing` | `404` with `detail` and `instance` |
 | `getById_returns400ForInvalidUuid` | `/users/not-a-uuid` → `400` with `status` and `instance`; service not called |
 | `databaseConstraintViolation_returns409WithoutDatabaseDetails` | `DataIntegrityViolationException` → `409` with the generic message only |
+| `everyResponseCarriesARequestId` | `X-Request-Id` on `200` and `404` responses; a valid client id is returned unchanged |
 | `unexpectedError_returns500WithoutInternalDetails` | Any other exception → `500`; the exception message appears nowhere in the body |
 
-### `UserApiIntegrationTest` (integration, 8 tests)
+### `UserApiIntegrationTest` (integration, 9 tests)
 
 | Test | Scenario |
 |---|---|
+| `requestIdIsReturnedAndOnEveryLogLineOfTheRequest` | `X-Request-Id: it-req-1` is returned; the console shows `[it-req-1]` in front of both the after-commit `User created` line and the request line; the email is not logged |
 | `fullCrudLifecycle` | Create → stored password is a BCrypt hash that matches the original, email lower-cased → get → list → update (incl. `BLOCKED`, phone cleared) → delete → `404` |
 | `duplicateUsernameAndEmailAreRejected` | Duplicate username (different case) and duplicate email (different case) → `409` with the exact messages |
 | `updatingToAnotherUsersEmailIsRejected` | `PUT` with another user's email → `409` |
@@ -257,6 +263,7 @@ Starting the full application context in these tests also proves that the applic
 | Timestamps / default status | ✔ (entity) | — | — | ✔ |
 | Error format / no internal details | ✔ | — | ✔ | partly |
 | Liquibase migrations + schema validation | — | — | — | ✔ |
+| Request id, request log, change log | ✔ (filter) | ✔ (change log, after commit) | ✔ (header) | ✔ (header, log lines) |
 
 Line coverage of the production classes (measured by PIT) is 134 of 136 lines; no JaCoCo
 report is configured.

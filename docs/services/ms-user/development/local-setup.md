@@ -220,8 +220,9 @@ created by hand; the dashboard is imported when the stack starts (see
 For free searching use *Discover* (data view `ms-user logs`), for example
 `log.level : "ERROR"`.
 
-Most lines are startup `INFO` lines. Successful requests and `400`/`404`/`409` responses are
-not logged, so calling the API does not add lines to the dashboard.
+Every API call adds one line (method, path, status, duration), and creating, updating or
+deleting a user adds one more with the user id. To see all lines of one request, copy the
+`X-Request-Id` header from the response and search for `http.request.id : "<id>"`.
 
 To check from the command line that logs arrived:
 

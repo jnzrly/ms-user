@@ -64,6 +64,22 @@ class UserControllerTest {
     }
 
     @Test
+    void everyResponseCarriesARequestId() throws Exception {
+        when(userService.getById(any())).thenThrow(new UserNotFoundException(UUID.randomUUID()));
+
+        // a generated id on success and on errors
+        mockMvc.perform(get("/api/v1/users"))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("X-Request-Id"));
+        mockMvc.perform(get("/api/v1/users/" + UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(header().exists("X-Request-Id"));
+        // a valid id sent by the client is returned unchanged
+        mockMvc.perform(get("/api/v1/users").header("X-Request-Id", "client-req-1"))
+                .andExpect(header().string("X-Request-Id", "client-req-1"));
+    }
+
+    @Test
     void create_returns400WithFieldErrorsWhenInvalid() throws Exception {
         String body = """
                 {"firstName":"","lastName":"Doe","username":"jd",

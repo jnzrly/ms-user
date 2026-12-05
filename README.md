@@ -29,6 +29,7 @@ com.commercex
 ├── common                  shared by all modules, no business logic
 │   ├── config              PasswordEncoderConfig (BCrypt)
 │   ├── validation          @MaxBytes (byte-length limit, e.g. for BCrypt passwords)
+│   ├── web                 RequestLoggingFilter: X-Request-Id, one log line per request
 │   └── exception           GlobalExceptionHandler, NotFoundException, ConflictException
 ├── user                    the User Management module
 │   ├── controller          REST endpoints (HTTP only)
@@ -96,7 +97,7 @@ the app and open <http://localhost:5601> (user `elastic`): Kibana opens on the r
 
 | Test | Kind | What it covers |
 |---|---|---|
-| Component tests (`UserMapperTest`, `UserRequestValidationTest`, `GlobalExceptionHandlerTest`, …) | unit | each class on its own: mapping, normalization, every validation limit, entity callbacks, error handling |
+| Component tests (`UserMapperTest`, `UserRequestValidationTest`, `GlobalExceptionHandlerTest`, `RequestLoggingFilterTest`, …) | unit | each class on its own: mapping, normalization, every validation limit, entity callbacks, error handling, request id and request log |
 | `UserServiceImplTest` | unit (Mockito) | business rules: uniqueness, hashing, not found |
 | `UserControllerTest` | web slice (`@WebMvcTest`) | status codes, validation errors, error format |
 | `UserApiIntegrationTest` | integration (Testcontainers) | full HTTP → DB flow on real PostgreSQL + Liquibase |
@@ -178,6 +179,13 @@ An unknown enum value names the field and the allowed values:
 
 Unexpected errors return `500` with `"An unexpected error occurred"`. The details go to the
 server log only.
+
+### Request id and logs
+
+Every response has an `X-Request-Id` header. Send your own (1–64 letters, digits, `-`, `_`)
+to follow a request; otherwise the service generates a UUID. Every log line of the request
+carries the id, and each request writes one line such as `POST /api/v1/users -> 201 (35 ms)`.
+Creating, updating and deleting a user is logged with the user id only (no personal data).
 
 ## Database migrations
 

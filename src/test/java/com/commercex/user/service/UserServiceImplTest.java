@@ -17,8 +17,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Optional;
@@ -36,7 +40,7 @@ import static org.mockito.Mockito.when;
  * Unit tests: no Spring context, no database. The repository and encoder are mocks;
  * the mapper is real because it is plain code with no dependencies.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class UserServiceImplTest {
 
     @Mock
@@ -223,6 +227,46 @@ class UserServiceImplTest {
         verify(userRepository).existsByEmailAndIdNot("johnny@example.com", id);
         verify(userRepository, never()).existsByUsername(any());
         verify(userRepository, never()).existsByEmail(any());
+    }
+
+    @Test
+    void changesAreLoggedWithTheIdButNoPersonalData(CapturedOutput output) {
+        User saved = new User();
+        UUID id = UUID.randomUUID();
+        ReflectionTestUtils.setField(saved, "id", id);
+        when(passwordEncoder.encode(any())).thenReturn("hashed");
+        when(userRepository.save(any(User.class))).thenReturn(saved);
+        when(userRepository.findById(id)).thenReturn(Optional.of(saved));
+        when(userRepository.saveAndFlush(saved)).thenReturn(saved);
+
+        userService.create(createRequest());
+        userService.update(id, updateRequest());
+        userService.delete(id);
+
+        assertThat(output)
+                .contains("User created: id=" + id)
+                .contains("User updated: id=" + id + ", status=BLOCKED")
+                .contains("User deleted: id=" + id)
+                .doesNotContain("example.com")   // email
+                .doesNotContain("johndoe")       // username
+                .doesNotContain("+994501234567") // phone
+                .doesNotContain("secret-password");
+    }
+
+    @Test
+    void changesAreLoggedOnlyAfterTheTransactionCommitted(CapturedOutput output) {
+        UUID id = UUID.randomUUID();
+        when(userRepository.findById(id)).thenReturn(Optional.of(new User()));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            userService.delete(id);
+            assertThat(output).doesNotContain("User deleted"); // not yet committed
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            assertThat(output).contains("User deleted: id=" + id);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test

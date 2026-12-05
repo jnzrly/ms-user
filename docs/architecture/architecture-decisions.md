@@ -50,6 +50,7 @@ an accepted ADR.
 | [017](#adr-017-one-env-file-shared-by-docker-compose-and-the-application) | One `.env` file shared by Docker Compose and the application | Proposed |
 | [018](#adr-018-java-package-root-for-services) | Java package root for services | Proposed |
 | [019](#adr-019-local-log-stack-elk-with-ecs-json-log-files) | Local log stack (ELK) with ECS JSON log files | Accepted |
+| [020](#adr-020-request-ids-and-request-logging) | Request ids and request logging | Accepted |
 
 Topics that have **no decision yet** are listed under [Open questions](#open-questions).
 
@@ -126,7 +127,7 @@ the API boundary and a dedicated mapper:
 ├── common
 │   ├── config
 │   ├── exception
-│   └── (validation, response — only when needed)
+│   └── (validation, web, response — only when needed)
 └── <domain>
     ├── controller
     ├── service
@@ -436,8 +437,58 @@ Kibana). The log format was an open question.
 rules (no personal data, constraint names only) matter more, because everything in the log
 becomes searchable. The stack lives in the `ms-user` repository although it will serve all
 services; where shared infrastructure lives is decided together with the repository layout
-for multiple services (open question). Correlation ids are **not** part of this decision
-and stay open.
+for multiple services (open question). Request ids were decided separately in
+[ADR-020](#adr-020-request-ids-and-request-logging).
+
+---
+
+## ADR-020: Request ids and request logging
+
+**Status:** Accepted — *logging request* (the owner asked for request logs and business
+event logs and chose the options below)
+
+**Context.** With the ELK stack (ADR-019) the logs became searchable, but almost nothing was
+logged: only unexpected errors and constraint violations. Successful requests and changes
+were invisible, and the lines of one request could not be grouped. Correlation ids and the
+request id header were open questions.
+
+**Decision.**
+
+- **Request id:** every request gets an id. A valid `X-Request-Id` request header (1–64
+  letters, digits, `-` or `_`) is used as it is, so a caller (later a gateway or another
+  service) can follow one request; anything else is replaced by a new UUID, because the
+  value is written into logs and headers. The id is returned in the `X-Request-Id` response
+  header on every response, including errors. It is **not** added to the JSON body; the
+  error format (ADR-013) is unchanged.
+- **MDC:** the id is in the MDC as `http.request.id` (ECS field name) while the request is
+  handled, so every log line of the request carries it: as a field in the ECS log file, and
+  in square brackets on the console (`logging.pattern.correlation`).
+- **Request log:** one `INFO` line per request after the response:
+  `POST /api/v1/users -> 201 (35 ms)`, with the ECS fields `http.request.method`,
+  `url.path`, `http.response.status_code` and `event.duration` (nanoseconds). Only method,
+  path, status and duration: no query string, headers, body or client IP, because they can
+  contain personal data.
+- **Business events:** the service logs creating, updating and deleting a user at `INFO`
+  with the user id only (`user.id`), plus the new status on update; never names, email or
+  phone. The line is written **after the transaction committed**, so a rolled-back change is
+  never logged.
+- **Where:** one servlet filter, `common.web.RequestLoggingFilter` (runs first), and the
+  log calls in the service. Controllers do not log.
+
+**Alternatives considered.**
+
+| Alternative | Why not |
+|---|---|
+| Always generate the id, ignore the header | Simpler, but one request could not be followed across services later. |
+| Also return the id in the Problem Details body | Changes the error format and every documented error example. The header is enough for a client to report it. |
+| Log query string and client IP | They can contain personal data (e.g. an email in a query parameter); IP addresses count as personal data. |
+| Tomcat access log | Separate file and format, no request id from the MDC, not ECS. |
+| Micrometer Tracing (trace and span ids) | Meant for distributed tracing across services, which does not exist yet; adds dependencies. Can replace the custom id when services talk to each other. |
+
+**Consequences.** Every request now writes one log line, so the log grows with traffic.
+The `X-Request-Id` header is part of the API (documented in the API standards). The logging
+rules for expected client errors stay: no exception log, only the request line with the
+status. Log levels per environment remain open.
 
 ---
 
@@ -457,7 +508,6 @@ project owner and record the outcome as an ADR.
 | Machine-readable error codes | Clients currently distinguish errors by `detail` text. |
 | Optimistic locking (`@Version`) | Not used; concurrent updates overwrite each other. |
 | Soft delete vs hard delete | `ms-user` deletes rows permanently. |
-| Correlation ids | No request ids in logs or responses. (Log format and the local ELK stack: [ADR-019](#adr-019-local-log-stack-elk-with-ecs-json-log-files).) |
 | Health checks and metrics (Actuator) | Not used. |
 | Containerizing the services (Dockerfile) and deployment | Only PostgreSQL runs in Docker today. |
 | API description (OpenAPI) | Not generated. |
