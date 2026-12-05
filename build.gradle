@@ -18,6 +18,17 @@ repositories {
     mavenCentral()
 }
 
+// Newer patch/minor releases than Spring Boot 4.2.0 ships with (security and bug fixes).
+// These override the Spring Boot BOM properties; remove a line once Spring Boot itself
+// manages that version or a newer one.
+ext['tomcat.version'] = '11.0.29'                       // Boot 4.2.0: 11.0.27
+ext['jackson-bom.version'] = '3.1.9'                    // Boot 4.2.0: 3.1.8
+ext['hibernate.version'] = '7.4.17.Final'               // Boot 4.2.0: 7.4.15.Final
+ext['postgresql.version'] = '42.7.15'                   // Boot 4.2.0: 42.7.14 (security fix)
+ext['hibernate-validator.version'] = '9.2.0.Final'      // Boot 4.2.0: 9.1.6.Final (minor upgrade)
+ext['logback.version'] = '1.6.8'                        // Boot 4.2.0: 1.6.6
+ext['mockito.version'] = '5.25.0'                       // Boot 4.2.0: 5.24.0
+
 dependencies {
     // Web layer + validation
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'

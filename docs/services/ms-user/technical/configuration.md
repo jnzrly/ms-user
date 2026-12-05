@@ -204,3 +204,31 @@ public PasswordEncoder passwordEncoder() {
 | Java toolchain | 25 — Gradle uses (or locates) a JDK 25 for compiling and testing |
 | Executable jar | `build/libs/ms-user-0.0.1-SNAPSHOT.jar` |
 | Gradle | 9.9.2 via the wrapper (`./gradlew`); no separate Gradle installation needed |
+
+### Dependency versions
+
+Spring Boot 4.2.0 chooses the versions of almost all libraries through its BOM, so
+`build.gradle` lists dependencies without versions. For seven libraries a newer release is
+used than Spring Boot 4.2.0 ships with, by overriding the BOM property:
+
+```groovy
+ext['tomcat.version'] = '11.0.29'                       // Boot 4.2.0: 11.0.27
+ext['jackson-bom.version'] = '3.1.9'                    // Boot 4.2.0: 3.1.8
+ext['hibernate.version'] = '7.4.17.Final'               // Boot 4.2.0: 7.4.15.Final
+ext['postgresql.version'] = '42.7.15'                   // Boot 4.2.0: 42.7.14 (security fix)
+ext['hibernate-validator.version'] = '9.2.0.Final'      // Boot 4.2.0: 9.1.6.Final (minor upgrade)
+ext['logback.version'] = '1.6.8'                        // Boot 4.2.0: 1.6.6
+ext['mockito.version'] = '5.25.0'                       // Boot 4.2.0: 5.24.0
+```
+
+A property changes every module of that library together (e.g. `jackson-bom.version` moves
+`jackson-core` and `jackson-databind`). When Spring Boot is upgraded, delete each override
+whose version the new Spring Boot already manages (or exceeds). See the
+[dependency management standard](../../../standards/engineering-standards.md#2-dependency-management).
+
+Check which version is actually used:
+
+```bash
+./gradlew dependencies --configuration runtimeClasspath | grep hibernate-core
+# org.hibernate.orm:hibernate-core:7.4.15.Final -> 7.4.17.Final
+```
