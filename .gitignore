@@ -38,3 +38,6 @@ out/
 
 ### Local secrets ###
 .env
+
+### Application log files (LOG_FILE) ###
+logs/

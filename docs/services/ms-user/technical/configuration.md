@@ -8,6 +8,9 @@
 | `.env.example` | Template listing all environment variables | yes |
 | `.env` | Your local values, including the database password | **no** (git-ignored) |
 | `compose.yaml` | Local PostgreSQL container | yes |
+| `compose.elk.yaml` | Optional local log stack: Elasticsearch, Logstash, Kibana (see [Logging and the ELK stack](#logging-and-the-elk-stack)) | yes |
+| `elk/logstash/pipeline/ms-user.conf` | Logstash pipeline: reads the log file, writes to Elasticsearch | yes |
+| `logs/` | Log file written when `LOG_FILE` is set | **no** (git-ignored) |
 | `build.gradle` / `settings.gradle` | Build and dependencies | yes |
 
 **Profiles:** there are **no profile-specific files** (`application-dev.yml`,
@@ -45,6 +48,13 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+logging:
+  file:
+    name: ${LOG_FILE:}
+  structured:
+    format:
+      file: ecs
 ```
 
 (Comments removed for brevity; the real file explains each setting.)
@@ -67,6 +77,8 @@ server:
 | `spring.jpa.hibernate.ddl-auto` | `validate` | Hibernate checks that entities match the tables but **never changes the schema**; Liquibase does that. |
 | `spring.liquibase.change-log` | `classpath:db/changelog/db.changelog-master.yaml` | Entry point for migrations. |
 | `server.port` | `${SERVER_PORT:8080}` | HTTP port. |
+| `logging.file.name` | `${LOG_FILE:}` | Empty by default: logs go to the console only. When set, the application **also** writes a log file (Spring Boot rotates it at 10 MB and keeps 7 days). |
+| `logging.structured.format.file` | `ecs` | The log file is JSON in [Elastic Common Schema](https://www.elastic.co/docs/reference/ecs) (one JSON object per line), built into Spring Boot. The console stays plain text. |
 
 Everything not listed uses Spring Boot's defaults (e.g. SQL logging is off, log level
 `INFO`).
@@ -81,6 +93,11 @@ Everything not listed uses Spring Boot's defaults (e.g. SQL logging is off, log 
 | `DB_USERNAME` | app, Compose | — (required) | `ms_user` | Database user |
 | `DB_PASSWORD` | app, Compose | — (required) | `change-me` | Database password |
 | `SERVER_PORT` | app | `8080` | `8080` | HTTP port of the service |
+| `LOG_FILE` | app | empty (no file) | `logs/ms-user.log` | Path of the ECS JSON log file. Set it to send logs to the ELK stack. Ignored by the tests. |
+| `ELASTIC_PASSWORD` | ELK Compose | — (required for ELK) | `change-me` | Password of the Elasticsearch superuser `elastic`; also the Kibana login. Logstash uses it to write. |
+| `KIBANA_PASSWORD` | ELK Compose | — (required for ELK) | `change-me-too` | Password Kibana uses internally (user `kibana_system`). |
+| `ELASTIC_PORT` | ELK Compose | `9200` | `9200` | Port Elasticsearch is published on |
+| `KIBANA_PORT` | ELK Compose | `5601` | `5601` | Port Kibana is published on |
 
 Docker Compose uses the same `DB_*` variables to **create** the database and user, and the
 application uses them to **connect**. With one set of variables they cannot drift apart.
@@ -99,9 +116,18 @@ DB_USERNAME=ms_user
 DB_PASSWORD=change-me
 
 SERVER_PORT=8080
+
+LOG_FILE=
+
+ELASTIC_PASSWORD=change-me
+KIBANA_PASSWORD=change-me-too
+ELASTIC_PORT=9200
+KIBANA_PORT=5601
 ```
 
-Copy it to `.env` and replace `change-me` with a password of your choice.
+Copy it to `.env` and replace the `change-me` values with passwords of your choice (the
+Elasticsearch passwords need at least 6 characters). The ELK variables are only needed if
+you start the [ELK stack](#logging-and-the-elk-stack).
 
 ### Precedence
 
@@ -176,6 +202,70 @@ volumes:
 > first (`pg_dump`), start the new version with a fresh volume, and import it again. For a
 > purely local database, `docker compose down -v` and a restart is enough: Liquibase
 > recreates the schema (all data is lost).
+
+## Logging and the ELK stack
+
+The application always logs plain text to the console. For searching logs in Kibana there
+is an **optional** local ELK stack (Elasticsearch, Logstash, Kibana) in a separate Compose
+file, `compose.elk.yaml`, so `docker compose up` still starts only PostgreSQL. Decision and
+alternatives: [ADR-019](../../../architecture/architecture-decisions.md#adr-019-local-log-stack-elk-with-ecs-json-log-files).
+
+```mermaid
+flowchart LR
+    app["ms-user<br/>(./gradlew bootRun)"] -- "ECS JSON lines<br/>LOG_FILE=logs/ms-user.log" --> file[("logs/ms-user.log")]
+    file -- "file input<br/>(read-only mount)" --> ls["Logstash"]
+    ls -- "data stream<br/>logs-ms_user-default" --> es[("Elasticsearch")]
+    kb["Kibana<br/>localhost:5601"] --> es
+```
+
+| Component | Container | Image | Port (`127.0.0.1` only) | Data volume |
+|---|---|---|---|---|
+| Elasticsearch | `ms-user-elasticsearch` | `elasticsearch:9.5.7` | `ELASTIC_PORT` (9200) | `ms-user-elasticsearch-data` |
+| Logstash | `ms-user-logstash` | `logstash:9.5.7` | — | `ms-user-logstash-data` (read position) |
+| Kibana | `ms-user-kibana` | `kibana:9.5.7` | `KIBANA_PORT` (5601) | `ms-user-kibana-data` |
+| Setup job | `ms-user-elasticsearch-setup` | `elasticsearch:9.5.7` | — | — |
+
+All images come from `docker.elastic.co`. The Compose project is `ms-user-elk`, separate
+from `ms-user`, so the two files do not see each other's containers as orphans.
+
+| Setting | Explanation |
+|---|---|
+| `discovery.type: single-node` | One local node; no cluster formation. |
+| Security on, TLS off | Elasticsearch and Kibana require a login (user `elastic`, password `ELASTIC_PASSWORD`). TLS is disabled because the ports are published on `127.0.0.1` only. **Local development only.** |
+| `elasticsearch-setup` | One-off job: sets the password of the built-in user `kibana_system` (`KIBANA_PASSWORD`), which Kibana uses to connect. Kibana starts only after it succeeded. |
+| `ES_JAVA_OPTS: -Xms1g -Xmx1g`, `LS_JAVA_OPTS: -Xms256m -Xmx256m` | Memory limits. The whole stack needs roughly 2–3 GB of Docker memory. |
+| `./logs:/var/log/ms-user:ro` | Logstash reads the application's log folder, read-only. |
+| Logstash pipeline (`elk/logstash/pipeline/ms-user.conf`) | `file` input with the `json` codec; removes the fields Logstash adds itself (`event.original`, `host`, `@version`); writes to the data stream **`logs-ms_user-default`** as user `elastic`. Logstash remembers its read position (sincedb), so restarts do not import lines twice. |
+| Healthchecks | Elasticsearch (cluster status green/yellow) and Kibana (`/api/status`), so `--wait` returns when the stack is usable. |
+
+**What a log line looks like** in `logs/ms-user.log` (one line, formatted here):
+
+```json
+{
+  "@timestamp": "2026-12-05T21:47:51.483664800Z",
+  "log": { "level": "INFO", "logger": "com.commercex.MsUserApplication" },
+  "process": { "pid": 1916, "thread": { "name": "main" } },
+  "service": { "name": "ms-user" },
+  "message": "Started MsUserApplication in 6.461 seconds (process running for 6.854)",
+  "ecs": { "version": "8.11" }
+}
+```
+
+`service.name` comes from `spring.application.name`. Exceptions logged at `ERROR` carry the
+stack trace in `error.stack_trace`.
+
+**What is logged does not change.** The same rules apply as before (see
+[Exception handling](exception-handling.md) and the
+[error handling standards](../../../standards/error-handling-standards.md#5-logging)):
+successful requests and expected client errors (`400`/`404`/`409`) are not logged,
+constraint violations only with the constraint name, never passwords, hashes or personal
+data. This matters more now, because everything in the file becomes searchable in Kibana.
+
+**Tests** never write the log file: `build.gradle` sets `LOG_FILE` to an empty value for the
+`test` task, which overrides `.env`. Otherwise test runs and their deliberate errors would
+appear in Kibana next to real logs.
+
+How to start and use the stack: [Local setup → Logs in Kibana](../development/local-setup.md#9-optional-logs-in-kibana-elk).
 
 ## Password hashing configuration
 

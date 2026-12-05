@@ -56,4 +56,7 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Tests never write the log file, even when LOG_FILE is set in .env: otherwise test
+    // runs (including their deliberate errors) would end up in Kibana next to real logs.
+    systemProperty 'LOG_FILE', ''
 }

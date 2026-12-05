@@ -86,6 +86,11 @@ docker compose down -v                # stop AND delete the data volume
 ./gradlew build                       # compile + all tests (Docker must be running)
 ```
 
+**Optional: logs in Kibana.** Set `LOG_FILE=logs/ms-user.log`, `ELASTIC_PASSWORD` and
+`KIBANA_PASSWORD` in `.env`, run `docker compose -f compose.elk.yaml up -d --wait`, restart
+the app and open <http://localhost:5601> (user `elastic`). Details:
+[Local setup → Logs in Kibana](docs/services/ms-user/development/local-setup.md#9-optional-logs-in-kibana-elk).
+
 ## Tests
 
 | Test | Kind | What it covers |

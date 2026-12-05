@@ -21,6 +21,7 @@ what follows from it.
 | *Version upgrade* | The owner's request to move to Java 25 and PostgreSQL 19 |
 | *Standards brief* | The owner's brief that requested these architecture standards |
 | *ms-user implementation* | Code that exists, but whose design was chosen during implementation without separate approval |
+| *ELK request* | The owner's request to connect `ms-user` to Elasticsearch, Logstash and Kibana, the owner's choices on log transport, log format and where the stack lives, and the owner's approval of the result |
 
 **Changing a decision.** Add a new ADR (or change the status of an existing one to
 *Deprecated* with a reference to its replacement). Do not silently edit the decision text of
@@ -48,6 +49,7 @@ an accepted ADR.
 | [016](#adr-016-integration-tests-against-real-postgresql-with-testcontainers) | Integration tests against real PostgreSQL with Testcontainers | Proposed |
 | [017](#adr-017-one-env-file-shared-by-docker-compose-and-the-application) | One `.env` file shared by Docker Compose and the application | Proposed |
 | [018](#adr-018-java-package-root-for-services) | Java package root for services | Proposed |
+| [019](#adr-019-local-log-stack-elk-with-ecs-json-log-files) | Local log stack (ELK) with ECS JSON log files | Accepted |
 
 Topics that have **no decision yet** are listed under [Open questions](#open-questions).
 
@@ -398,6 +400,45 @@ merged) but would require moving all `ms-user` packages.
 **Consequences.** Needs an explicit choice before `ms-auth` is created, because changing
 it later means moving packages in every service.
 
+## ADR-019: Local log stack (ELK) with ECS JSON log files
+
+**Status:** Accepted — *ELK request* (the owner chose ELK and the options below and
+approved the result)
+
+**Context.** Logs were only plain console text: not searchable, and gone once the terminal
+is closed. The owner asked to connect `ms-user` to the ELK stack (Elasticsearch, Logstash,
+Kibana). The log format was an open question.
+
+**Decision.**
+
+- **Format:** the application logs plain text to the console and, when `LOG_FILE` is set,
+  also writes a file in **Elastic Common Schema (ECS) JSON**, using Spring Boot's built-in
+  structured logging (`logging.structured.format.file: ecs`). No extra logging library.
+- **Transport:** file-based. Logstash reads the log folder (read-only mount) with the
+  `file` input and `json` codec and writes to the Elasticsearch data stream
+  `logs-<service>-default` (for `ms-user`: `logs-ms_user-default`; a data stream dataset
+  name may not contain `-`).
+- **Infrastructure:** Elasticsearch, Logstash and Kibana run locally from a separate Compose
+  file, `compose.elk.yaml` (project `ms-user-elk`), so `docker compose up` still starts only
+  PostgreSQL. Ports on `127.0.0.1` only, security on (login `elastic`), TLS off.
+- **Tests** never write the log file (`build.gradle` sets `LOG_FILE` empty for `test`).
+
+**Alternatives considered.**
+
+| Alternative | Why not (for now) |
+|---|---|
+| The application sends logs to Logstash over TCP (`logstash-logback-encoder`) | New library and a `logback-spring.xml`; log lines are lost while Logstash is down. |
+| Filebeat instead of Logstash | Lighter, but the owner chose Logstash. Filebeat can be added in front of Logstash later. |
+| JSON on the console as well | Hard to read in the terminal; the file is enough for ELK. |
+| ELK in `compose.yaml` | Every `docker compose up` would start 2–3 GB of extra containers. |
+
+**Consequences.** Logs are searchable in Kibana without code changes. The existing logging
+rules (no personal data, constraint names only) matter more, because everything in the log
+becomes searchable. The stack lives in the `ms-user` repository although it will serve all
+services; where shared infrastructure lives is decided together with the repository layout
+for multiple services (open question). Correlation ids are **not** part of this decision
+and stay open.
+
 ---
 
 ## Open questions
@@ -416,7 +457,7 @@ project owner and record the outcome as an ADR.
 | Machine-readable error codes | Clients currently distinguish errors by `detail` text. |
 | Optimistic locking (`@Version`) | Not used; concurrent updates overwrite each other. |
 | Soft delete vs hard delete | `ms-user` deletes rows permanently. |
-| Logging format and correlation ids | Plain Spring Boot console logging today; no request ids. |
+| Correlation ids | No request ids in logs or responses. (Log format and the local ELK stack: [ADR-019](#adr-019-local-log-stack-elk-with-ecs-json-log-files).) |
 | Health checks and metrics (Actuator) | Not used. |
 | Containerizing the services (Dockerfile) and deployment | Only PostgreSQL runs in Docker today. |
 | API description (OpenAPI) | Not generated. |
