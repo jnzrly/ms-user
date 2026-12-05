@@ -87,6 +87,7 @@ docker compose down -v                # stop AND delete the data volume
 
 | Test | Kind | What it covers |
 |---|---|---|
+| Component tests (`UserMapperTest`, `UserRequestValidationTest`, `GlobalExceptionHandlerTest`, …) | unit | each class on its own: mapping, normalization, every validation limit, entity callbacks, error handling |
 | `UserServiceImplTest` | unit (Mockito) | business rules: uniqueness, hashing, not found |
 | `UserControllerTest` | web slice (`@WebMvcTest`) | status codes, validation errors, error format |
 | `UserApiIntegrationTest` | integration (Testcontainers) | full HTTP → DB flow on real PostgreSQL + Liquibase |
