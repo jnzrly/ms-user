@@ -118,7 +118,7 @@ Filtering parameters: **Not yet standardized.**
 | `Location` | Set on `201 Created`, pointing to the new resource. | **Standard** |
 | `Accept-Language` | Affects standard Bean Validation messages only (Spring default). | **Not yet standardized** whether APIs are localized |
 | Authentication headers | — | **Not yet standardized** (no authentication) |
-| Correlation / request id header | — | **Not yet standardized** |
+| `X-Request-Id` | Optional on requests: a value of 1–64 letters, digits, `-` or `_` is used as the request id; anything else (or no header) gets a new UUID. Always set on responses, including errors; not part of the JSON body. | **Standard** (ADR-020) |
 
 ## 9. API documentation
 

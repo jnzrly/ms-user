@@ -6,8 +6,11 @@ import com.commercex.user.repository.UserRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -26,6 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -36,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class UserApiIntegrationTest {
 
     @Autowired
@@ -62,6 +67,27 @@ class UserApiIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(json, "$.id");
+    }
+
+    @Test
+    void requestIdIsReturnedAndOnEveryLogLineOfTheRequest(CapturedOutput output) throws Exception {
+        String body = """
+                {"firstName":"John","lastName":"Doe","username":"johndoe",
+                 "email":"john@example.com","password":"secret-password"}
+                """;
+        String json = mockMvc.perform(post("/api/v1/users").header("X-Request-Id", "it-req-1")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("X-Request-Id", "it-req-1"))
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(json, "$.id");
+
+        // the business event is logged after the real commit, the request line after the response;
+        // the console pattern puts the request id in front of both
+        assertThat(output)
+                .containsPattern("\\[it-req-1] .*User created: id=" + id)
+                .containsPattern("\\[it-req-1] .*POST /api/v1/users -> 201 \\(")
+                .doesNotContain("john@example.com");
     }
 
     @Test

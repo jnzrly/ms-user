@@ -23,9 +23,11 @@ omitted).
     │   │   │   │   ├── GlobalExceptionHandler.java     Turns exceptions into HTTP errors
     │   │   │   │   ├── NotFoundException.java          Base class → 404
     │   │   │   │   └── ConflictException.java          Base class → 409
-    │   │   │   └── validation
-    │   │   │       ├── MaxBytes.java                   Constraint: max UTF-8 byte length
-    │   │   │       └── MaxBytesValidator.java
+    │   │   │   ├── validation
+    │   │   │   │   ├── MaxBytes.java                   Constraint: max UTF-8 byte length
+    │   │   │   │   └── MaxBytesValidator.java
+    │   │   │   └── web
+    │   │   │       └── RequestLoggingFilter.java       X-Request-Id + one log line per request
     │   │   └── user                                The user module
     │   │       ├── controller
     │   │       │   └── UserController.java             REST endpoints
@@ -62,7 +64,8 @@ omitted).
         ├── common
         │   ├── config/PasswordEncoderConfigTest.java       Unit tests (same package as the
         │   ├── exception/GlobalExceptionHandlerTest.java   class under test)
-        │   └── validation/MaxBytesValidatorTest.java
+        │   ├── validation/MaxBytesValidatorTest.java
+        │   └── web/RequestLoggingFilterTest.java
         └── user
             ├── dto/request/UserRequestNormalizationTest.java
             ├── dto/request/UserRequestValidationTest.java
@@ -90,6 +93,7 @@ Code that is not specific to users and could be reused by other modules. It cont
 | `common.config` | `PasswordEncoderConfig` | Provides one `PasswordEncoder` bean (BCrypt, default strength 10). |
 | `common.exception` | `GlobalExceptionHandler`, `NotFoundException`, `ConflictException` | Central error handling and the two abstract base exceptions that map to `404` and `409`. |
 | `common.validation` | `@MaxBytes`, `MaxBytesValidator` | A Bean Validation constraint that limits the UTF-8 **byte** length of a string. |
+| `common.web` | `RequestLoggingFilter` | Servlet filter that runs first: sets the request id (`X-Request-Id` header, MDC `http.request.id`) and writes one log line per request ([ADR-020](../../../architecture/architecture-decisions.md#adr-020-request-ids-and-request-logging)). |
 
 ### `user`: the user module
 

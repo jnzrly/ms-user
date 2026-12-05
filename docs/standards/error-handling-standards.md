@@ -62,7 +62,8 @@ Validation errors add an `errors` object (field → message):
 | `errors` | Only for field-level validation errors; one message per field. | **Proposed** |
 | `type` | Not set (`about:blank`). | **Proposed** |
 | Machine-readable error code | — | **Not yet standardized** |
-| `timestamp`, trace / correlation id | — | **Not yet standardized** |
+| `timestamp` | — | **Not yet standardized** |
+| Request id | Not in the body; returned in the `X-Request-Id` header. | **Standard** (ADR-020) |
 
 `ms-user`'s handler extends `ResponseEntityExceptionHandler` so that Spring MVC's built-in
 errors (unsupported method, wrong content type, type mismatch) produce the same format.
@@ -91,12 +92,15 @@ New services should copy this approach (**Proposed**).
 | Use SLF4J through Lombok `@Slf4j`; never `System.out`. | **Proposed** |
 | Unexpected errors (`500`): log at `ERROR` **with** the stack trace. | **Proposed** (as in `ms-user`) |
 | Database constraint violations: log at `WARN` with the **constraint name only** (the database message contains the conflicting value). | **Standard** (*ms-user review*) |
-| Expected client errors (`400`, `404`, `409` from business exceptions): not logged by the application. | **Proposed** (as in `ms-user`) |
+| Expected client errors (`400`, `404`, `409` from business exceptions): no exception log; they appear only in the request log line with their status. | **Proposed** (as in `ms-user`) |
 | Never log passwords, hashes, tokens, full request bodies containing personal data, or connection strings with credentials. | **Standard** |
 | Log format: plain text on the console; when `LOG_FILE` is set, also a file in ECS JSON (Spring Boot structured logging, `logging.structured.format.file: ecs`). No extra logging library. | **Standard** (ADR-019, *ELK request*) |
 | Log collection: Logstash reads the log file and writes to the Elasticsearch data stream `logs-<service>-default` (service name with `_` instead of `-`); local stack in a separate `compose.elk.yaml`. | **Standard** (ADR-019, *ELK request*) |
 | Tests do not write the log file. | **Standard** (ADR-019) |
-| Log levels per environment, correlation/request ids | **Not yet standardized** |
+| Every request gets a request id (`X-Request-Id` header or a new UUID), kept in the MDC as `http.request.id` while the request is handled, so every log line of the request carries it. | **Standard** (ADR-020) |
+| One `INFO` line per request after the response, from a servlet filter: method, path (no query string), status, duration; as message and as ECS fields. No headers, body or client IP. | **Standard** (ADR-020) |
+| Business changes (create, update, delete) are logged at `INFO` in the service with the entity id only, after the transaction committed. | **Standard** (ADR-020) |
+| Log levels per environment | **Not yet standardized** |
 
 ## 6. Checklist for a new error case
 

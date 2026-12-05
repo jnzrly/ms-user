@@ -11,9 +11,12 @@ import com.commercex.user.mapper.UserMapper;
 import com.commercex.user.repository.UserRepository;
 import com.commercex.user.service.UserService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.UUID;
@@ -24,7 +27,11 @@ import java.util.UUID;
  * Uniqueness is checked here to give clear error messages, and enforced again by unique
  * constraints in the database: two concurrent requests can both pass the check, and then
  * the constraint rejects one of them (handled as 409 by the global exception handler).
+ * <p>
+ * Changes are logged at INFO with the user id only (no names, email or phone: personal
+ * data), and only after the transaction committed, so a rolled-back change is never logged.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true) // default for reads; write methods override it below
@@ -46,7 +53,10 @@ public class UserServiceImpl implements UserService {
 
         User user = userMapper.toEntity(request);
         user.setPassword(passwordEncoder.encode(request.password()));
-        return userMapper.toResponse(userRepository.save(user));
+        User saved = userRepository.save(user);
+        afterCommit(() -> log.atInfo().addKeyValue("user.id", saved.getId())
+                .log("User created: id={}", saved.getId()));
+        return userMapper.toResponse(saved);
     }
 
     @Override
@@ -74,13 +84,32 @@ public class UserServiceImpl implements UserService {
         userMapper.updateEntity(request, user);
         // Flushing now runs @PreUpdate, so the response carries the new updatedAt.
         // (Without it, the UPDATE would only happen at commit, after the response was built.)
-        return userMapper.toResponse(userRepository.saveAndFlush(user));
+        User saved = userRepository.saveAndFlush(user);
+        afterCommit(() -> log.atInfo().addKeyValue("user.id", id)
+                .log("User updated: id={}, status={}", id, saved.getStatus()));
+        return userMapper.toResponse(saved);
     }
 
     @Override
     @Transactional
     public void delete(UUID id) {
         userRepository.delete(findUser(id));
+        afterCommit(() -> log.atInfo().addKeyValue("user.id", id).log("User deleted: id={}", id));
+    }
+
+    // Runs the action once the surrounding transaction has committed. Without an active
+    // transaction (plain unit tests) it runs immediately.
+    private static void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     private User findUser(UUID id) {

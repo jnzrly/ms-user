@@ -56,6 +56,8 @@ logging:
   structured:
     format:
       file: ecs
+  pattern:
+    correlation: "%replace([%X{http.request.id}] ){'^\\[\\] $', ''}"
 ```
 
 (Comments removed for brevity; the real file explains each setting.)
@@ -80,6 +82,7 @@ logging:
 | `server.port` | `${SERVER_PORT:8080}` | HTTP port. |
 | `logging.file.name` | `${LOG_FILE:}` | Empty by default: logs go to the console only. When set, the application **also** writes a log file (Spring Boot rotates it at 10 MB and keeps 7 days). |
 | `logging.structured.format.file` | `ecs` | The log file is JSON in [Elastic Common Schema](https://www.elastic.co/docs/reference/ecs) (one JSON object per line), built into Spring Boot. The console stays plain text. |
+| `logging.pattern.correlation` | `%replace([%X{http.request.id}] ){...}` | Console only: puts the request id in square brackets before the logger name (`[3f2a…] c.c.common.web.RequestLoggingFilter : GET /api/v1/users -> 200 (6 ms)`). Lines outside a request (startup) get nothing. |
 
 Everything not listed uses Spring Boot's defaults (e.g. SQL logging is off, log level
 `INFO`).
@@ -257,12 +260,37 @@ from `ms-user`, so the two files do not see each other's containers as orphans.
 `service.name` comes from `spring.application.name`. Exceptions logged at `ERROR` carry the
 stack trace in `error.stack_trace`.
 
-**What is logged does not change.** The same rules apply as before (see
-[Exception handling](exception-handling.md) and the
-[error handling standards](../../../standards/error-handling-standards.md#5-logging)):
-successful requests and expected client errors (`400`/`404`/`409`) are not logged,
-constraint violations only with the constraint name, never passwords, hashes or personal
-data. This matters more now, because everything in the file becomes searchable in Kibana.
+**What is logged** ([ADR-020](../../../architecture/architecture-decisions.md#adr-020-request-ids-and-request-logging), [error handling standards](../../../standards/error-handling-standards.md#5-logging)):
+
+| What | Level | Written by | Example message | ECS fields |
+|---|---|---|---|---|
+| Every request | `INFO` | `common.web.RequestLoggingFilter`, after the response | `POST /api/v1/users -> 201 (35 ms)` | `http.request.method`, `url.path`, `http.response.status_code`, `event.duration` (ns) |
+| User created / updated / deleted | `INFO` | `UserServiceImpl`, after the transaction committed | `User updated: id=…, status=BLOCKED` | `user.id` |
+| Database constraint violation | `WARN` | `GlobalExceptionHandler` | `Data integrity violation on constraint 'uk_users_email'` | — |
+| Unexpected error (`500`) | `ERROR` | `GlobalExceptionHandler` | `Unexpected error` | `error.stack_trace` |
+
+Every line written while a request is handled also has `http.request.id`: the value of the
+`X-Request-Id` request header if it is 1–64 letters, digits, `-` or `_`, otherwise a new
+UUID. The same id is returned in the `X-Request-Id` response header, so a log search for
+`http.request.id : "<id>"` shows everything one request did:
+
+```json
+{
+  "@timestamp": "2026-12-05T23:15:02.340168400Z",
+  "log": { "level": "INFO", "logger": "com.commercex.common.web.RequestLoggingFilter" },
+  "service": { "name": "ms-user" },
+  "message": "POST /api/v1/users -> 201 (488 ms)",
+  "http": { "request": { "id": "demo-req-1", "method": "POST" }, "response": { "status_code": 201 } },
+  "url": { "path": "/api/v1/users" },
+  "event": { "duration": 488522900 },
+  "ecs": { "version": "8.11" }
+}
+```
+
+Never logged: passwords, hashes, names, email addresses, phone numbers, request bodies,
+query strings, headers or client IPs. Expected client errors (`400`/`404`/`409`) have no
+exception log, only the request line with their status. This matters because everything in
+the file becomes searchable in Kibana.
 
 **Tests** never write the log file: `build.gradle` sets `LOG_FILE` to an empty value for the
 `test` task, which overrides `.env`. Otherwise test runs and their deliberate errors would
@@ -282,12 +310,13 @@ whole dashboard in Azerbaijani.
 | Log levels | Share of each level (donut) | `log.level` |
 | Logs over time (by level) | Log lines per time interval, stacked by level | `@timestamp`, `log.level` |
 | Top loggers | The 10 loggers (classes) that write the most | `log.logger` |
-| ms-user logs | Latest log lines: time, level, logger, message | saved search |
-| Bələdçi (Azərbaycanca) | What the dashboard shows and why requests do not appear | markdown |
+| Requests by status code | Requests per time interval, stacked by HTTP status | `http.response.status_code` |
+| Average response time (ms) | Mean request duration | average of `event.duration` (the data view formats nanoseconds as milliseconds) |
+| ms-user logs | Latest log lines: time, level, request id, logger, message | saved search |
+| Bələdçi (Azərbaycanca) | What the dashboard shows, what is logged, how to find one request | markdown |
 
-The time range is the last 24 hours and the dashboard refreshes every 30 seconds. Because of
-the logging rules above, most lines are startup `INFO` lines; `ERROR`/`WARN` appear only for
-unexpected errors and constraint violations.
+The time range is the last 24 hours and the dashboard refreshes every 30 seconds.
+`ERROR`/`WARN` appear only for unexpected errors and constraint violations.
 
 **Changing the dashboard.** The job runs on every `docker compose -f compose.elk.yaml up` and
 **overwrites** these objects, so a change made only in Kibana is lost on the next start. To

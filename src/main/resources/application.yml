@@ -34,3 +34,9 @@ logging:
   structured:
     format:
       file: ecs                # the file is JSON in Elastic Common Schema; the console stays plain text
+  pattern:
+    # Console only: shows the request id (set by RequestLoggingFilter) before the logger
+    # name, e.g. "[3f2a...] c.c.common.web.RequestLoggingFilter : GET /api/v1/users -> 200".
+    # Lines written outside a request (startup) get nothing instead of "[] ".
+    # The ECS log file always contains it as the field http.request.id.
+    correlation: "%replace([%X{http.request.id}] ){'^\\[\\] $', ''}"

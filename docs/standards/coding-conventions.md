@@ -66,6 +66,7 @@ com.commercex
 ├── common
 │   ├── config          infrastructure beans
 │   ├── exception       base exceptions + GlobalExceptionHandler
+│   ├── web             servlet filters, e.g. request id + request log (ADR-020)
 │   └── validation      custom Bean Validation constraints (only if needed)
 └── <domain>
     ├── controller
