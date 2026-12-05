@@ -88,6 +88,33 @@ services:
       timeout: 5s
       retries: 30
 
+  # One-off job: imports the ready-made "ms-user — Logs" dashboard (data view, charts, log
+  # table) from elk/kibana/ms-user-dashboard.ndjson and makes it Kibana's home page.
+  # Runs on every `up` and overwrites these objects, so edits made in Kibana are reset;
+  # to keep a change, export it into the .ndjson file. Exits after it succeeds.
+  kibana-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    container_name: ms-user-kibana-setup
+    depends_on:
+      kibana:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?ELASTIC_PASSWORD is required}
+    volumes:
+      - ./elk/kibana:/kibana-setup:ro
+    command: >
+      bash -c 'ok=; for i in $$(seq 1 30); do
+      curl -s -f -o /dev/null -u "elastic:$${ELASTIC_PASSWORD}" -H "kbn-xsrf: true"
+      -X POST "http://kibana:5601/api/saved_objects/_import?overwrite=true"
+      -F "file=@/kibana-setup/ms-user-dashboard.ndjson" && ok=1 && break; sleep 5; done;
+      [ -n "$$ok" ]
+      && curl -s -f -o /dev/null -u "elastic:$${ELASTIC_PASSWORD}" -H "kbn-xsrf: true"
+      -H "x-elastic-internal-origin: kibana" -H "Content-Type: application/json"
+      -X POST http://kibana:5601/api/kibana/settings
+      -d "{\"changes\":{\"defaultIndex\":\"ms-user-logs-data-view\",\"defaultRoute\":\"/app/dashboards#/view/ms-user-logs-dashboard\",\"timepicker:timeDefaults\":\"{\\\"from\\\":\\\"now-24h\\\",\\\"to\\\":\\\"now\\\"}\"}}"
+      && echo "ms-user dashboard imported"'
+    restart: "no"
+
 volumes:
   ms-user-elasticsearch-data:
     name: ms-user-elasticsearch-data

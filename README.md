@@ -88,7 +88,8 @@ docker compose down -v                # stop AND delete the data volume
 
 **Optional: logs in Kibana.** Set `LOG_FILE=logs/ms-user.log`, `ELASTIC_PASSWORD` and
 `KIBANA_PASSWORD` in `.env`, run `docker compose -f compose.elk.yaml up -d --wait`, restart
-the app and open <http://localhost:5601> (user `elastic`). Details:
+the app and open <http://localhost:5601> (user `elastic`): Kibana opens on the ready-made
+**ms-user — Logs** dashboard. Details:
 [Local setup → Logs in Kibana](docs/services/ms-user/development/local-setup.md#9-optional-logs-in-kibana-elk).
 
 ## Tests
