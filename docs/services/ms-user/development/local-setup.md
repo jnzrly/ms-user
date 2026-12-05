@@ -201,7 +201,8 @@ docker compose -f compose.elk.yaml up -d --wait
 ```
 
 The first start downloads about 3 GB of images. When it returns, all containers are
-healthy (`ms-user-elasticsearch-setup` exits with code 0 on purpose):
+healthy (`ms-user-elasticsearch-setup` and `ms-user-kibana-setup` exit with code 0 on
+purpose):
 
 ```bash
 docker compose -f compose.elk.yaml ps -a
@@ -211,9 +212,16 @@ docker compose -f compose.elk.yaml ps -a
 `logs/ms-user.log` as JSON; Logstash picks up new lines within seconds.
 
 **4. Open Kibana** at <http://localhost:5601> and log in as `elastic` with
-`ELASTIC_PASSWORD`. Once per Kibana data volume, create a data view: *Discover* →
-*Create a data view* → index pattern `logs-ms_user-*`, timestamp field `@timestamp`.
-Then *Discover* shows the logs; filter for example with `log.level : "ERROR"`.
+`ELASTIC_PASSWORD` (not `KIBANA_PASSWORD`, which is only Kibana's internal user). Kibana
+opens on the **ms-user — Logs** dashboard: log counts, levels, logs over time, top loggers
+and the latest log lines, with Azerbaijani explanations next to the charts. Nothing has to be
+created by hand; the dashboard is imported when the stack starts (see
+[Configuration → Kibana dashboard](../technical/configuration.md#kibana-dashboard)).
+For free searching use *Discover* (data view `ms-user logs`), for example
+`log.level : "ERROR"`.
+
+Most lines are startup `INFO` lines. Successful requests and `400`/`404`/`409` responses are
+not logged, so calling the API does not add lines to the dashboard.
 
 To check from the command line that logs arrived:
 
@@ -254,4 +262,5 @@ git-ignored; delete it whenever you like.
 | `ms-user-elasticsearch` keeps restarting; `docker logs ms-user-elasticsearch` shows `OutOfMemoryError` or exit code `137` | Docker Desktop has too little memory | Give Docker Desktop more memory (Settings → Resources), at least 4 GB in total. |
 | Kibana shows `Kibana server is not ready yet` | Kibana is still starting (can take a minute) | Wait; `docker compose -f compose.elk.yaml up -d --wait` returns only when it is ready. |
 | Kibana login fails for `elastic` | `ELASTIC_PASSWORD` was changed after the first start; Elasticsearch keeps the password it was **created** with | Use the original password, or reset with `docker compose -f compose.elk.yaml down -v` (deletes the stored logs). |
+| Kibana shows its welcome page instead of the dashboard, or the dashboard is missing | The `kibana-setup` job failed | `docker logs ms-user-kibana-setup`; run `docker compose -f compose.elk.yaml up -d --wait` again. |
 | No logs in Kibana | `LOG_FILE` is not set (no `logs/ms-user.log`), the app was started before `LOG_FILE` was set, or the time range in Kibana is too narrow | Check that `logs/ms-user.log` exists and grows; restart the app; widen the time range. `docker logs ms-user-logstash` shows pipeline errors. |

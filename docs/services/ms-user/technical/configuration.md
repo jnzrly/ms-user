@@ -10,6 +10,7 @@
 | `compose.yaml` | Local PostgreSQL container | yes |
 | `compose.elk.yaml` | Optional local log stack: Elasticsearch, Logstash, Kibana (see [Logging and the ELK stack](#logging-and-the-elk-stack)) | yes |
 | `elk/logstash/pipeline/ms-user.conf` | Logstash pipeline: reads the log file, writes to Elasticsearch | yes |
+| `elk/kibana/ms-user-dashboard.ndjson` | Kibana saved objects: data view, charts and the "ms-user — Logs" dashboard | yes |
 | `logs/` | Log file written when `LOG_FILE` is set | **no** (git-ignored) |
 | `build.gradle` / `settings.gradle` | Build and dependencies | yes |
 
@@ -224,6 +225,7 @@ flowchart LR
 | Logstash | `ms-user-logstash` | `logstash:9.5.7` | — | `ms-user-logstash-data` (read position) |
 | Kibana | `ms-user-kibana` | `kibana:9.5.7` | `KIBANA_PORT` (5601) | `ms-user-kibana-data` |
 | Setup job | `ms-user-elasticsearch-setup` | `elasticsearch:9.5.7` | — | — |
+| Dashboard import job | `ms-user-kibana-setup` | `elasticsearch:9.5.7` (only its `curl` is used) | — | — |
 
 All images come from `docker.elastic.co`. The Compose project is `ms-user-elk`, separate
 from `ms-user`, so the two files do not see each other's containers as orphans.
@@ -233,6 +235,7 @@ from `ms-user`, so the two files do not see each other's containers as orphans.
 | `discovery.type: single-node` | One local node; no cluster formation. |
 | Security on, TLS off | Elasticsearch and Kibana require a login (user `elastic`, password `ELASTIC_PASSWORD`). TLS is disabled because the ports are published on `127.0.0.1` only. **Local development only.** |
 | `elasticsearch-setup` | One-off job: sets the password of the built-in user `kibana_system` (`KIBANA_PASSWORD`), which Kibana uses to connect. Kibana starts only after it succeeded. |
+| `kibana-setup` | One-off job after Kibana is healthy: imports `elk/kibana/ms-user-dashboard.ndjson` and sets Kibana's home page to the dashboard, the default data view to `logs-ms_user-*` and the default time range to the last 24 hours. See [Kibana dashboard](#kibana-dashboard). |
 | `ES_JAVA_OPTS: -Xms1g -Xmx1g`, `LS_JAVA_OPTS: -Xms256m -Xmx256m` | Memory limits. The whole stack needs roughly 2–3 GB of Docker memory. |
 | `./logs:/var/log/ms-user:ro` | Logstash reads the application's log folder, read-only. |
 | Logstash pipeline (`elk/logstash/pipeline/ms-user.conf`) | `file` input with the `json` codec; removes the fields Logstash adds itself (`event.original`, `host`, `@version`); writes to the data stream **`logs-ms_user-default`** as user `elastic`. Logstash remembers its read position (sincedb), so restarts do not import lines twice. |
@@ -264,6 +267,43 @@ data. This matters more now, because everything in the file becomes searchable i
 **Tests** never write the log file: `build.gradle` sets `LOG_FILE` to an empty value for the
 `test` task, which overrides `.env`. Otherwise test runs and their deliberate errors would
 appear in Kibana next to real logs.
+
+### Kibana dashboard
+
+Kibana opens on the dashboard **ms-user — Logs**, imported from
+`elk/kibana/ms-user-dashboard.ndjson` by the `kibana-setup` job. Titles are in English;
+each chart has an Azerbaijani explanation in its ⓘ tooltip, and a guide panel explains the
+whole dashboard in Azerbaijani.
+
+| Panel | Shows | Built on |
+|---|---|---|
+| Total logs | Number of log lines in the time range | count |
+| Errors and warnings | Number of `ERROR` and `WARN` lines (0 is the normal state) | count, filter `log.level : ("ERROR" or "WARN")` |
+| Log levels | Share of each level (donut) | `log.level` |
+| Logs over time (by level) | Log lines per time interval, stacked by level | `@timestamp`, `log.level` |
+| Top loggers | The 10 loggers (classes) that write the most | `log.logger` |
+| ms-user logs | Latest log lines: time, level, logger, message | saved search |
+| Bələdçi (Azərbaycanca) | What the dashboard shows and why requests do not appear | markdown |
+
+The time range is the last 24 hours and the dashboard refreshes every 30 seconds. Because of
+the logging rules above, most lines are startup `INFO` lines; `ERROR`/`WARN` appear only for
+unexpected errors and constraint violations.
+
+**Changing the dashboard.** The job runs on every `docker compose -f compose.elk.yaml up` and
+**overwrites** these objects, so a change made only in Kibana is lost on the next start. To
+keep a change, edit in Kibana and export it back into the file:
+
+```bash
+curl -s -u "elastic:$ELASTIC_PASSWORD" -H "kbn-xsrf: true" -H "Content-Type: application/json" \
+  -X POST "http://localhost:5601/api/saved_objects/_export" \
+  -d '{"objects":[{"type":"dashboard","id":"ms-user-logs-dashboard"}],"includeReferencesDeep":true,"excludeExportDetails":true}' \
+  > elk/kibana/ms-user-dashboard.ndjson
+```
+
+The object ids are fixed (`ms-user-logs-dashboard`, `ms-user-logs-data-view`, …), so the
+import replaces the objects instead of creating copies. A new chart must be added to the
+dashboard before exporting, otherwise it is not in the file. The file contains no passwords;
+check that before committing it.
 
 How to start and use the stack: [Local setup → Logs in Kibana](../development/local-setup.md#9-optional-logs-in-kibana-elk).
 
