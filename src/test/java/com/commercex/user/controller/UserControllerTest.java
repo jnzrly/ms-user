@@ -17,13 +17,16 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -73,7 +76,24 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.errors.firstName").exists())
                 .andExpect(jsonPath("$.errors.username").exists())
                 .andExpect(jsonPath("$.errors.email").exists())
-                .andExpect(jsonPath("$.errors.password").value("must be at least 8 characters long"));
+                .andExpect(jsonPath("$.errors.password").value("must be at least 8 characters long"))
+                .andExpect(jsonPath("$.instance").value("/api/v1/users"));
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void create_returns400ListingEveryMissingField() throws Exception {
+        // Missing fields must reach validation, not break normalization in the DTO constructor
+        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Validation failed"))
+                .andExpect(jsonPath("$.errors.firstName").value("must not be blank"))
+                .andExpect(jsonPath("$.errors.lastName").value("must not be blank"))
+                .andExpect(jsonPath("$.errors.username").value("must not be blank"))
+                .andExpect(jsonPath("$.errors.email").value("must not be blank"))
+                .andExpect(jsonPath("$.errors.password").value("must not be blank"))
+                .andExpect(jsonPath("$.errors.phoneNumber").doesNotExist());
 
         verifyNoInteractions(userService);
     }
@@ -91,7 +111,10 @@ class UserControllerTest {
     void create_returns400ForMalformedJson() throws Exception {
         mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content("{oops"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("Malformed request body"));
+                .andExpect(jsonPath("$.detail").value("Malformed request body"))
+                .andExpect(jsonPath("$.instance").value("/api/v1/users"));
+
+        verifyNoInteractions(userService);
     }
 
     @Test
@@ -108,7 +131,11 @@ class UserControllerTest {
     @Test
     void getById_returns400ForInvalidUuid() throws Exception {
         mockMvc.perform(get("/api/v1/users/not-a-uuid"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.instance").value("/api/v1/users/not-a-uuid"));
+
+        verifyNoInteractions(userService);
     }
 
     @Test
@@ -117,7 +144,8 @@ class UserControllerTest {
 
         mockMvc.perform(get("/api/v1/users"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.detail").value("An unexpected error occurred"));
+                .andExpect(jsonPath("$.detail").value("An unexpected error occurred"))
+                .andExpect(content().string(not(containsString("hunter2"))));
     }
 
     @Test
