@@ -87,6 +87,9 @@ public class TestcontainersConfiguration {
 - Liquibase runs the **real changelogs**, and Hibernate validates the entities against the
   result, so a broken migration fails the tests.
 - The container is removed automatically when the tests finish.
+- Tests never write the ECS log file: the `test` task in `build.gradle` sets `LOG_FILE` to
+  an empty value, which overrides `.env`, so test runs do not show up in Kibana (see
+  [Configuration](configuration.md#logging-and-the-elk-stack)).
 
 Integration tests opt in with `@Import(TestcontainersConfiguration.class)`. Each test method
 starts from an empty table (`@BeforeEach` calls `userRepository.deleteAll()`).

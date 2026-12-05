@@ -178,6 +178,59 @@ docker compose down          # remove the container, keep data (volume)
 docker compose down -v       # remove the container AND all data
 ```
 
+## 9. Optional: logs in Kibana (ELK)
+
+The ELK stack (Elasticsearch, Logstash, Kibana) collects the application's logs so you can
+search them in Kibana. It is optional and separate from `compose.yaml`. How it works:
+[Configuration → Logging and the ELK stack](../technical/configuration.md#logging-and-the-elk-stack).
+
+It needs roughly **2–3 GB of memory** in Docker Desktop.
+
+**1. Set the variables in `.env`** (see `.env.example`):
+
+```properties
+LOG_FILE=logs/ms-user.log
+ELASTIC_PASSWORD=choose-a-password
+KIBANA_PASSWORD=choose-another-password
+```
+
+**2. Start the stack:**
+
+```bash
+docker compose -f compose.elk.yaml up -d --wait
+```
+
+The first start downloads about 3 GB of images. When it returns, all containers are
+healthy (`ms-user-elasticsearch-setup` exits with code 0 on purpose):
+
+```bash
+docker compose -f compose.elk.yaml ps -a
+```
+
+**3. Start (or restart) the application** with `./gradlew bootRun`. It now also writes
+`logs/ms-user.log` as JSON; Logstash picks up new lines within seconds.
+
+**4. Open Kibana** at <http://localhost:5601> and log in as `elastic` with
+`ELASTIC_PASSWORD`. Once per Kibana data volume, create a data view: *Discover* →
+*Create a data view* → index pattern `logs-ms_user-*`, timestamp field `@timestamp`.
+Then *Discover* shows the logs; filter for example with `log.level : "ERROR"`.
+
+To check from the command line that logs arrived:
+
+```bash
+curl -u elastic:<ELASTIC_PASSWORD> "http://localhost:9200/logs-ms_user-default/_count"
+```
+
+**Stop and clean up:**
+
+```bash
+docker compose -f compose.elk.yaml stop       # stop the stack, keep the stored logs
+docker compose -f compose.elk.yaml down -v    # remove the stack AND all stored logs
+```
+
+Set `LOG_FILE=` (empty) again to stop writing the log file. The `logs/` folder is
+git-ignored; delete it whenever you like.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -197,3 +250,8 @@ docker compose down -v       # remove the container AND all data
 | Tests fail with `Could not find a valid Docker environment` | Docker is not running | Start Docker Desktop; then rerun `./gradlew test`. |
 | API returns `500` after ~10 seconds | The database became unavailable while the app was running | Start PostgreSQL again (`docker compose up -d`); check the application log for the `ERROR` entry. |
 | API returns `415 Unsupported Media Type` | Missing `Content-Type: application/json` header | Add the header. |
+| `docker compose -f compose.elk.yaml up` fails: `required variable ELASTIC_PASSWORD is missing a value` (or `KIBANA_PASSWORD`) | The ELK variables are not in `.env` | Add them (step 9). |
+| `ms-user-elasticsearch` keeps restarting; `docker logs ms-user-elasticsearch` shows `OutOfMemoryError` or exit code `137` | Docker Desktop has too little memory | Give Docker Desktop more memory (Settings → Resources), at least 4 GB in total. |
+| Kibana shows `Kibana server is not ready yet` | Kibana is still starting (can take a minute) | Wait; `docker compose -f compose.elk.yaml up -d --wait` returns only when it is ready. |
+| Kibana login fails for `elastic` | `ELASTIC_PASSWORD` was changed after the first start; Elasticsearch keeps the password it was **created** with | Use the original password, or reset with `docker compose -f compose.elk.yaml down -v` (deletes the stored logs). |
+| No logs in Kibana | `LOG_FILE` is not set (no `logs/ms-user.log`), the app was started before `LOG_FILE` was set, or the time range in Kibana is too narrow | Check that `logs/ms-user.log` exists and grows; restart the app; widen the time range. `docker logs ms-user-logstash` shows pipeline errors. |

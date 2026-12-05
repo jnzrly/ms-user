@@ -70,6 +70,8 @@ phone number, account status and the (hashed) password.
 | Boilerplate reduction | Lombok | managed by Spring Boot |
 | Build | Gradle (Groovy DSL) via wrapper | 9.9.2 |
 | Tests | JUnit 6, Mockito, AssertJ, MockMvc, Testcontainers 2 | |
+| Logging | Logback; optional ECS JSON log file (Spring Boot structured logging) | managed by Spring Boot |
+| Log stack (optional, local) | Elasticsearch, Logstash, Kibana in Docker (`compose.elk.yaml`) | 9.5.7 |
 
 ## Architecture at a glance
 
@@ -155,6 +157,7 @@ them for existing features.
 | Optimistic locking | Two simultaneous `PUT` requests on the same user: the last one wins silently. |
 | Soft delete | `DELETE` removes the row permanently. |
 | Health checks / metrics (Actuator) | No `/actuator/health`; `GET /actuator/health` returns `404`. |
+| Correlation / request ids | Log lines of one request cannot be grouped by an id, also not in Kibana. |
 | Dockerfile for the application | Only PostgreSQL runs in Docker. |
 | Events / integration with other services | The service does not publish or consume any messages. |
 | API description (OpenAPI/Swagger) | Not generated; this documentation is the API reference. |

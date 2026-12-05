@@ -1,0 +1,97 @@
+# Local log stack (ELK) for the ms-user service: Elasticsearch, Logstash, Kibana.
+# Usage: docker compose -f compose.elk.yaml up -d --wait
+# Separate from compose.yaml, so `docker compose up` still starts only PostgreSQL.
+#
+# Flow: ms-user writes ECS JSON logs to ./logs (LOG_FILE in .env) -> Logstash reads the
+# folder -> Elasticsearch stores them -> Kibana shows them on http://localhost:5601.
+# Values come from the .env file next to this file (see .env.example).
+name: ms-user-elk
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    container_name: ms-user-elasticsearch
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      # Security stays on (login with user "elastic"); TLS is off because everything is
+      # local and the ports are bound to 127.0.0.1 only.
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?ELASTIC_PASSWORD is required}
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    ports:
+      - "127.0.0.1:${ELASTIC_PORT:-9200}:9200"
+    volumes:
+      - ms-user-elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -u elastic:$${ELASTIC_PASSWORD} http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # One-off job: Kibana connects as the built-in user kibana_system, whose password has to
+  # be set through the Elasticsearch API first. Exits after it succeeds.
+  elasticsearch-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    container_name: ms-user-elasticsearch-setup
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?ELASTIC_PASSWORD is required}
+      KIBANA_PASSWORD: ${KIBANA_PASSWORD:?KIBANA_PASSWORD is required}
+    command: >
+      bash -c 'curl -s -f -o /dev/null -u "elastic:$${ELASTIC_PASSWORD}"
+      -X POST http://elasticsearch:9200/_security/user/kibana_system/_password
+      -H "Content-Type: application/json"
+      -d "{\"password\":\"$${KIBANA_PASSWORD}\"}"
+      && echo "kibana_system password set"'
+    restart: "no"
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.5.7
+    container_name: ms-user-logstash
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?ELASTIC_PASSWORD is required}
+      LS_JAVA_OPTS: -Xms256m -Xmx256m
+    volumes:
+      - ./elk/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      # The application's log folder (LOG_FILE=logs/ms-user.log), read-only.
+      - ./logs:/var/log/ms-user:ro
+      # Keeps Logstash's read position (sincedb), so a restart does not re-import old lines.
+      - ms-user-logstash-data:/usr/share/logstash/data
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.7
+    container_name: ms-user-kibana
+    restart: unless-stopped
+    depends_on:
+      elasticsearch-setup:
+        condition: service_completed_successfully
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD:?KIBANA_PASSWORD is required}
+    ports:
+      - "127.0.0.1:${KIBANA_PORT:-5601}:5601"
+    volumes:
+      - ms-user-kibana-data:/usr/share/kibana/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:5601/api/status | grep -qE '200|401'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  ms-user-elasticsearch-data:
+    name: ms-user-elasticsearch-data
+  ms-user-logstash-data:
+    name: ms-user-logstash-data
+  ms-user-kibana-data:
+    name: ms-user-kibana-data

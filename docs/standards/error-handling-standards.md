@@ -93,7 +93,10 @@ New services should copy this approach (**Proposed**).
 | Database constraint violations: log at `WARN` with the **constraint name only** (the database message contains the conflicting value). | **Standard** (*ms-user review*) |
 | Expected client errors (`400`, `404`, `409` from business exceptions): not logged by the application. | **Proposed** (as in `ms-user`) |
 | Never log passwords, hashes, tokens, full request bodies containing personal data, or connection strings with credentials. | **Standard** |
-| Log format (JSON vs text), log levels per environment, correlation/request ids | **Not yet standardized** |
+| Log format: plain text on the console; when `LOG_FILE` is set, also a file in ECS JSON (Spring Boot structured logging, `logging.structured.format.file: ecs`). No extra logging library. | **Standard** (ADR-019, *ELK request*) |
+| Log collection: Logstash reads the log file and writes to the Elasticsearch data stream `logs-<service>-default` (service name with `_` instead of `-`); local stack in a separate `compose.elk.yaml`. | **Standard** (ADR-019, *ELK request*) |
+| Tests do not write the log file. | **Standard** (ADR-019) |
+| Log levels per environment, correlation/request ids | **Not yet standardized** |
 
 ## 6. Checklist for a new error case
 

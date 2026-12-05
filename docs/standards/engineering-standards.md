@@ -159,6 +159,7 @@ requests, how roles are represented, and how user status (`BLOCKED`) is enforced
 | Names are `UPPER_SNAKE_CASE`. | **Standard** |
 | Database settings use exactly: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`. Docker Compose and the application read the same variables. | **Standard** (ADR-009) |
 | HTTP port: `SERVER_PORT`. | **Proposed** |
+| Log file: `LOG_FILE` (empty = console only). Local ELK stack: `ELASTIC_PASSWORD`, `KIBANA_PASSWORD`, `ELASTIC_PORT`, `KIBANA_PORT`. | **Standard** (ADR-019) |
 | Every variable a service reads is listed in its `.env.example` with a safe example value. | **Standard** |
 | `.env` is listed in `.gitignore`. | **Standard** |
 
@@ -174,6 +175,8 @@ requests, how roles are represented, and how user status (`BLOCKED`) is enforced
 | Required variables use `${VAR:?message}` so Compose fails clearly when they are missing. | **Proposed** |
 | Ports are published on `127.0.0.1` only. | **Standard** (*ms-user review*) |
 | A `healthcheck` (`pg_isready`) is defined so `docker compose up -d --wait` works. | **Proposed** |
+| The optional local log stack (Elasticsearch, Logstash, Kibana) is in a separate `compose.elk.yaml` (project `ms-<domain>-elk`, containers `ms-<domain>-elasticsearch` / `-logstash` / `-kibana`), not in `compose.yaml`. Security on, ports on `127.0.0.1`. | **Standard** (ADR-019) |
+| Where shared infrastructure (e.g. one ELK stack for all services) lives once there are several services | **Not yet standardized** (decided with the repository layout) |
 | Dockerfile for services, container registry, deployment | **Not yet standardized** |
 
 ### Port management

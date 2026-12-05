@@ -145,6 +145,7 @@ place, the `GlobalExceptionHandler` (see [Exception handling](../technical/excep
 | PostgreSQL 19 | All persistent data | Runtime (startup fails without it) | Runs locally in Docker (`compose.yaml`). |
 | Docker | PostgreSQL locally; throwaway PostgreSQL in tests | Development and tests | Integration tests start their own container. |
 | Maven Central | Downloading dependencies | Build time | Via Gradle. |
+| Elasticsearch, Logstash, Kibana | Collecting and searching logs | Optional, development | Local only (`compose.elk.yaml`); Logstash reads the log file, the application never connects to the stack, so it runs the same without it. See [Configuration](../technical/configuration.md#logging-and-the-elk-stack). |
 
 No other external systems (message brokers, caches, other services, identity providers)
 are used.

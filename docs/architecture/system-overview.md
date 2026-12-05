@@ -21,7 +21,7 @@ what is planned.
 | Planned services | 7 — see the [service catalog](service-catalog.md) |
 | Communication between services | None (there is only one service) |
 | Authentication / authorization | None — all endpoints are public |
-| Infrastructure | PostgreSQL 19 in Docker Compose for local development; no deployment setup |
+| Infrastructure | PostgreSQL 19 in Docker Compose for local development; optional local log stack (Elasticsearch, Logstash, Kibana — [ADR-019](architecture-decisions.md#adr-019-local-log-stack-elk-with-ecs-json-log-files)); no deployment setup |
 | Roadmap technologies (Spring AI, Spring Cloud, MongoDB, Cassandra, Kafka, RabbitMQ) | Not used ([ADR-011](architecture-decisions.md#adr-011-introduce-technologies-only-when-a-requirement-needs-them)) |
 
 ## Architecture

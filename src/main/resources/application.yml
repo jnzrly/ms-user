@@ -25,3 +25,12 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+logging:
+  file:
+    # Empty by default: console logging only. Set LOG_FILE (e.g. logs/ms-user.log) to also
+    # write a file, which the local ELK stack (compose.elk.yaml) reads.
+    name: ${LOG_FILE:}
+  structured:
+    format:
+      file: ecs                # the file is JSON in Elastic Common Schema; the console stays plain text
