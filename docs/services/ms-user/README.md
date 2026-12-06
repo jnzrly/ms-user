@@ -21,6 +21,9 @@ These documents are also in Confluence:
 [ms-user · English](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/197343) and
 plain-language explanations in Azerbaijani in
 [ms-user · Azərbaycanca](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/197215).
+Every file of the service is explained line by line, in Azerbaijani, in
+[ms-user · Kod izahı](https://javadnazirli24.atlassian.net/wiki/spaces/SD/folder/197637)
+(start with [Buradan başla](https://javadnazirli24.atlassian.net/wiki/spaces/SD/pages/197640)).
 This folder stays the source of truth (see [Confluence](../../README.md#confluence)).
 
 ## Contents
