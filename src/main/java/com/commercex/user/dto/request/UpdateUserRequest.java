@@ -19,29 +19,22 @@ import static com.commercex.user.dto.request.InputNormalizer.trim;
  * (verify the current password, invalidate sessions), which arrives with authentication.
  */
 public record UpdateUserRequest(
+        @NotBlank @Size(max = 50) String firstName,
 
-        @NotBlank @Size(max = 50)
-        String firstName,
-
-        @NotBlank @Size(max = 50)
-        String lastName,
+        @NotBlank @Size(max = 50) String lastName,
 
         // Checked after lower-casing, so only lowercase letters can remain
-        @NotBlank @Size(min = 3, max = 50)
-        @Pattern(regexp = "^[a-z0-9._-]+$",
-                message = "may contain only letters, digits, '.', '_' and '-'")
+        @NotBlank
+        @Size(min = 3, max = 50)
+        @Pattern(regexp = "^[a-z0-9._-]+$", message = "may contain only letters, digits, '.', '_' and '-'")
         String username,
 
-        @NotBlank @Email @Size(max = 100)
-        String email,
+        @NotBlank @Email @Size(max = 100) String email,
 
-        @Pattern(regexp = "^\\+?[0-9]{7,15}$",
-                message = "must be 7-15 digits, optionally starting with '+'")
+        @Pattern(regexp = "^\\+?[0-9]{7,15}$", message = "must be 7-15 digits, optionally starting with '+'")
         String phoneNumber,
 
-        @NotNull
-        UserStatus status
-) {
+        @NotNull UserStatus status) {
     public UpdateUserRequest {
         firstName = trim(firstName);
         lastName = trim(lastName);

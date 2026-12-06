@@ -22,8 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class MaxBytesValidatorTest {
 
-    private record Sample(@MaxBytes(4) String value) {
-    }
+    private record Sample(@MaxBytes(4) String value) {}
 
     private static ValidatorFactory factory;
     private static Validator validator;
@@ -44,22 +43,24 @@ class MaxBytesValidatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "",       // 0 bytes
-            "abcd",   // 4 bytes: exactly the limit
-            "üü",     // 2 characters, 4 bytes: exactly the limit
-            "a€"      // 2 characters, 1 + 3 = 4 bytes: exactly the limit
-    })
+    @ValueSource(
+            strings = {
+                "", // 0 bytes
+                "abcd", // 4 bytes: exactly the limit
+                "üü", // 2 characters, 4 bytes: exactly the limit
+                "a€" // 2 characters, 1 + 3 = 4 bytes: exactly the limit
+            })
     void isValid_acceptsValuesUpToTheLimit(String value) {
         assertThat(validate(value)).isEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "abcde",  // 5 bytes: one over the limit
-            "üüa",    // 3 characters, 5 bytes: short in characters, too long in bytes
-            "ab€"     // 3 characters, 5 bytes
-    })
+    @ValueSource(
+            strings = {
+                "abcde", // 5 bytes: one over the limit
+                "üüa", // 3 characters, 5 bytes: short in characters, too long in bytes
+                "ab€" // 3 characters, 5 bytes
+            })
     void isValid_rejectsValuesOverTheLimit(String value) {
         assertThat(validate(value))
                 .singleElement()

@@ -39,8 +39,8 @@ class UserMapperTest {
 
     @Test
     void toEntity_copiesEveryRequestField() {
-        var request = new CreateUserRequest("Aysel", "Mammadova", "aysel.m", "aysel@example.com",
-                "Str0ngPass!", "+994501234567");
+        var request = new CreateUserRequest(
+                "Aysel", "Mammadova", "aysel.m", "aysel@example.com", "Str0ngPass!", "+994501234567");
 
         User user = mapper.toEntity(request);
 
@@ -54,14 +54,13 @@ class UserMapperTest {
     @Test
     void toEntity_leavesPasswordIdStatusAndTimestampsToOthers() {
         // The raw password must never reach the entity: the service stores the hash
-        var request = new CreateUserRequest("Aysel", "Mammadova", "aysel.m", "aysel@example.com",
-                "Str0ngPass!", null);
+        var request = new CreateUserRequest("Aysel", "Mammadova", "aysel.m", "aysel@example.com", "Str0ngPass!", null);
 
         User user = mapper.toEntity(request);
 
         assertThat(user.getPassword()).isNull();
         assertThat(user.getId()).isNull();
-        assertThat(user.getStatus()).isNull();      // defaulted by @PrePersist
+        assertThat(user.getStatus()).isNull(); // defaulted by @PrePersist
         assertThat(user.getCreatedAt()).isNull();
         assertThat(user.getUpdatedAt()).isNull();
     }
@@ -69,8 +68,8 @@ class UserMapperTest {
     @Test
     void updateEntity_overwritesEveryEditableField() {
         User user = storedUser();
-        var request = new UpdateUserRequest("Leyla", "Aliyeva", "leyla.a", "leyla@example.com",
-                "+994551112233", UserStatus.ACTIVE);
+        var request = new UpdateUserRequest(
+                "Leyla", "Aliyeva", "leyla.a", "leyla@example.com", "+994551112233", UserStatus.ACTIVE);
 
         mapper.updateEntity(request, user);
 
@@ -85,12 +84,12 @@ class UserMapperTest {
     @Test
     void updateEntity_clearsPhoneNumberAndKeepsPasswordAndIdentity() {
         User user = storedUser();
-        var request = new UpdateUserRequest("Leyla", "Aliyeva", "leyla.a", "leyla@example.com",
-                null, UserStatus.ACTIVE);
+        var request =
+                new UpdateUserRequest("Leyla", "Aliyeva", "leyla.a", "leyla@example.com", null, UserStatus.ACTIVE);
 
         mapper.updateEntity(request, user);
 
-        assertThat(user.getPhoneNumber()).isNull();     // PUT replaces: null clears the field
+        assertThat(user.getPhoneNumber()).isNull(); // PUT replaces: null clears the field
         assertThat(user.getPassword()).isEqualTo("$2a$10$hash");
         assertThat(user.getId()).isEqualTo(UUID.fromString("72994499-c7f2-4769-956c-42c19a842be7"));
         assertThat(user.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 1, 2, 3, 4, 5, 6_000));
@@ -100,12 +99,17 @@ class UserMapperTest {
     void toResponse_copiesEveryFieldExceptThePassword() {
         UserResponse response = mapper.toResponse(storedUser());
 
-        assertThat(response).isEqualTo(new UserResponse(
-                UUID.fromString("72994499-c7f2-4769-956c-42c19a842be7"),
-                "Aysel", "Mammadova", "aysel.m", "aysel@example.com", "+994501234567",
-                UserStatus.BLOCKED,
-                LocalDateTime.of(2026, 1, 2, 3, 4, 5, 6_000),
-                LocalDateTime.of(2026, 6, 7, 8, 9, 10, 11_000)));
+        assertThat(response)
+                .isEqualTo(new UserResponse(
+                        UUID.fromString("72994499-c7f2-4769-956c-42c19a842be7"),
+                        "Aysel",
+                        "Mammadova",
+                        "aysel.m",
+                        "aysel@example.com",
+                        "+994501234567",
+                        UserStatus.BLOCKED,
+                        LocalDateTime.of(2026, 1, 2, 3, 4, 5, 6_000),
+                        LocalDateTime.of(2026, 6, 7, 8, 9, 10, 11_000)));
     }
 
     @Test

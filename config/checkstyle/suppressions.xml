@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+        "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+        "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+
+<!-- Path-specific exceptions to checkstyle.xml. Keep this list short and explain each entry. -->
+<suppressions>
+    <!-- Test methods use method_expectedBehaviourCondition, production methods plain camelCase. -->
+    <suppress id="MethodNameMain" files="[\\/]src[\\/]test[\\/]"/>
+    <suppress id="MethodNameTest" files="[\\/]src[\\/]main[\\/]"/>
+</suppressions>

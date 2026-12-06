@@ -57,7 +57,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
         ConstraintViolationException violation = findCause(ex, ConstraintViolationException.class);
-        log.warn("Data integrity violation on constraint '{}'",
+        log.warn(
+                "Data integrity violation on constraint '{}'",
                 violation != null ? violation.getConstraintName() : "unknown");
         return problem(HttpStatus.CONFLICT, "The request conflicts with existing data", request);
     }
@@ -71,12 +72,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     // @Valid failed on a request body: list every invalid field
     @Override
-    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
-                                                                  HttpHeaders headers,
-                                                                  HttpStatusCode status,
-                                                                  WebRequest request) {
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors()
+        ex.getBindingResult()
+                .getFieldErrors()
                 .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
 
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "Validation failed");
@@ -89,13 +89,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     // else (broken JSON, wrong types) gets a generic message: the parser's own message
     // would expose internal class names.
     @Override
-    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
-                                                                  HttpHeaders headers,
-                                                                  HttpStatusCode status,
-                                                                  WebRequest request) {
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ProblemDetail problem;
         InvalidFormatException invalidValue = findCause(ex, InvalidFormatException.class);
-        if (invalidValue != null && invalidValue.getTargetType() != null && invalidValue.getTargetType().isEnum()) {
+        if (invalidValue != null
+                && invalidValue.getTargetType() != null
+                && invalidValue.getTargetType().isEnum()) {
             String field = invalidValue.getPath().stream()
                     .map(JacksonException.Reference::getPropertyName)
                     .filter(Objects::nonNull)
@@ -111,11 +111,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     // Every response built by the base class passes through here: add the request path
     @Override
-    protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body,
-                                                             HttpHeaders headers,
-                                                             HttpStatusCode statusCode,
-                                                             WebRequest request) {
-        if (body instanceof ProblemDetail problem && problem.getInstance() == null
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception ex, Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
+        if (body instanceof ProblemDetail problem
+                && problem.getInstance() == null
                 && request instanceof ServletWebRequest servletRequest) {
             problem.setInstance(URI.create(servletRequest.getRequest().getRequestURI()));
         }

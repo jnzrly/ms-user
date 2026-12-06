@@ -14,8 +14,8 @@ class UserRequestNormalizationTest {
 
     @Test
     void createRequest_trimsNamesAndLowerCasesIdentifiers() {
-        var request = new CreateUserRequest("  Aysel ", " Mammadova  ", "  Aysel.M ", " Aysel@Example.COM ",
-                "Str0ngPass!", " +994501234567 ");
+        var request = new CreateUserRequest(
+                "  Aysel ", " Mammadova  ", "  Aysel.M ", " Aysel@Example.COM ", "Str0ngPass!", " +994501234567 ");
 
         assertThat(request.firstName()).isEqualTo("Aysel");
         assertThat(request.lastName()).isEqualTo("Mammadova");
@@ -27,16 +27,15 @@ class UserRequestNormalizationTest {
     @Test
     void createRequest_neverChangesThePassword() {
         // Spaces and case are part of a password; normalizing it would lock users out
-        var request = new CreateUserRequest("Aysel", "Mammadova", "aysel.m", "aysel@example.com",
-                "  Str0ng Pass!  ", null);
+        var request =
+                new CreateUserRequest("Aysel", "Mammadova", "aysel.m", "aysel@example.com", "  Str0ng Pass!  ", null);
 
         assertThat(request.password()).isEqualTo("  Str0ng Pass!  ");
     }
 
     @Test
     void createRequest_turnsBlankPhoneNumberIntoNull() {
-        var request = new CreateUserRequest("Aysel", "Mammadova", "aysel.m", "aysel@example.com",
-                "Str0ngPass!", "   ");
+        var request = new CreateUserRequest("Aysel", "Mammadova", "aysel.m", "aysel@example.com", "Str0ngPass!", "   ");
 
         assertThat(request.phoneNumber()).isNull();
     }
@@ -57,8 +56,8 @@ class UserRequestNormalizationTest {
 
     @Test
     void updateRequest_normalizesLikeCreateRequestAndKeepsStatus() {
-        var request = new UpdateUserRequest("  Leyla ", " Aliyeva ", " Leyla.A ", " Leyla@Example.com ",
-                "", UserStatus.BLOCKED);
+        var request = new UpdateUserRequest(
+                "  Leyla ", " Aliyeva ", " Leyla.A ", " Leyla@Example.com ", "", UserStatus.BLOCKED);
 
         assertThat(request.firstName()).isEqualTo("Leyla");
         assertThat(request.lastName()).isEqualTo("Aliyeva");

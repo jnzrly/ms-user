@@ -67,7 +67,9 @@ class RequestLoggingFilterTest {
         request.addHeader(RequestLoggingFilter.REQUEST_ID_HEADER, "abc-123");
         AtomicReference<String> seenByChain = new AtomicReference<>();
 
-        filter.doFilter(request, new MockHttpServletResponse(),
+        filter.doFilter(
+                request,
+                new MockHttpServletResponse(),
                 (req, res) -> seenByChain.set(MDC.get(RequestLoggingFilter.REQUEST_ID_MDC_KEY)));
 
         assertThat(seenByChain.get()).isEqualTo("abc-123");
@@ -79,8 +81,8 @@ class RequestLoggingFilterTest {
         MockHttpServletRequest request = request("POST", "/api/v1/users");
         request.setQueryString("email=secret@example.com");
 
-        filter.doFilter(request, new MockHttpServletResponse(),
-                (req, res) -> ((HttpServletResponse) res).setStatus(201));
+        filter.doFilter(
+                request, new MockHttpServletResponse(), (req, res) -> ((HttpServletResponse) res).setStatus(201));
 
         assertThat(output).contains("POST /api/v1/users -> 201 (");
         assertThat(output).doesNotContain("secret@example.com");
@@ -91,8 +93,9 @@ class RequestLoggingFilterTest {
         MockHttpServletRequest request = request("GET", "/api/v1/users");
 
         assertThatThrownBy(() -> filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
-            throw new IllegalStateException("boom");
-        })).isInstanceOf(IllegalStateException.class);
+                    throw new IllegalStateException("boom");
+                }))
+                .isInstanceOf(IllegalStateException.class);
 
         assertThat(output).contains("GET /api/v1/users -> 500 (");
         assertThat(MDC.get(RequestLoggingFilter.REQUEST_ID_MDC_KEY)).isNull();

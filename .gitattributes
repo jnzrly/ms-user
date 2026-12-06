@@ -1,3 +1,9 @@
 /gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+
+# Java sources always use LF, on every OS, so spotlessCheck gives the same result locally and in CI.
+*.java text eol=lf
+
+# Shell scripts run on Linux runners: always LF.
+*.sh text eol=lf
