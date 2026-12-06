@@ -38,6 +38,8 @@ out/
 
 ### Local secrets ###
 .env
+.env.*
+!.env.example
 
 ### Application log files (LOG_FILE) ###
 logs/

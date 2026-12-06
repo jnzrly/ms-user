@@ -1,0 +1,80 @@
+name: Build
+
+# Compiles and verifies the service with `./gradlew clean build` on JDK 25 (Temurin).
+# Gradle's `check` task (part of `build`) runs every code quality gate, so this one job
+# enforces (docs/standards/git-and-ci-standards.md, section 4):
+#   - compilation (main and test sources)
+#   - all tests: unit, web-layer and integration tests (Testcontainers + Docker)
+#   - JaCoCo line coverage >= the threshold in build.gradle (80%)
+#   - Checkstyle (naming, unused/duplicate imports, coding mistakes)
+#   - Spotless formatting check (`spotlessCheck`; CI never rewrites files)
+#   - dependency license allowlist (`checkLicense`)
+# Reports are uploaded as the artifact "build-reports", also when the build fails.
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # Validates the Gradle wrapper checksum and caches Gradle downloads (open-source provider).
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      - name: Build, test and check
+        run: ./gradlew clean build --no-daemon
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          report=build/reports/jacoco/test/jacocoTestReport.xml
+          if [ -f "$report" ]; then
+            line=$(grep -o '<counter type="LINE"[^/]*/>' "$report" | tail -1)
+            missed=$(echo "$line" | sed -E 's/.*missed="([0-9]+)".*/\1/')
+            covered=$(echo "$line" | sed -E 's/.*covered="([0-9]+)".*/\1/')
+            percent=$(awk -v c="$covered" -v m="$missed" 'BEGIN { printf "%.2f", 100 * c / (c + m) }')
+            echo "### Line coverage: ${percent}% (${covered} of $((covered + missed)) lines)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Line coverage: no report (the build stopped before the tests ran)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-reports
+          path: |
+            build/reports/tests/
+            build/test-results/
+            build/reports/jacoco/
+            build/reports/checkstyle/
+            build/reports/dependency-license/
+          if-no-files-found: ignore
+          retention-days: 14

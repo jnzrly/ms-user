@@ -1,0 +1,118 @@
+name: Standards
+
+# Git and pull request conventions (docs/standards/git-and-ci-standards.md, sections 1-3):
+# branch name, commit subjects, pull request title and description. The rules live in
+# .github/scripts/ so they can be run locally as well.
+#
+# Pull requests opened by Dependabot are exempt: Dependabot chooses its own branch names
+# (dependabot/...) and commit messages. A skipped job counts as passed for a required check.
+
+on:
+  pull_request:
+    branches: [main, develop]
+    # "edited": re-check when the title or the description changes.
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standards-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  branch-name:
+    name: Branch name
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the validation scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Check branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: bash .github/scripts/check-branch-name.sh "$BRANCH"
+
+  commit-messages:
+    name: Commit messages
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out the validation scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      # The commits are read from the GitHub API, which needs no clone of the history.
+      # Merge commits (e.g. "Update branch") are skipped. Only subjects are checked.
+      - name: Check commit subjects
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          commits_file="$RUNNER_TEMP/commits.tsv"
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/commits" \
+            --jq '.[] | select((.parents | length) < 2) | [.sha[0:12], (.commit.message | split("\n")[0])] | @tsv' \
+            > "$commits_file"
+
+          failed=0
+          while IFS=$'\t' read -r sha subject; do
+            if ! output="$(bash .github/scripts/check-commit-subject.sh "$subject")"; then
+              echo "::error title=Invalid commit message::$sha: $(echo "$output" | sed -n '2p' | sed 's/^  - //')"
+              echo "$sha: $output"
+              failed=1
+            else
+              echo "$sha: $output"
+            fi
+          done < "$commits_file"
+
+          if [ "$failed" -ne 0 ]; then
+            echo
+            echo "Fix the subjects with 'git rebase -i' (reword), then force-push the branch."
+            exit 1
+          fi
+
+  pr-title:
+    name: PR title
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the validation scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      # A squash merge uses the title as the commit subject on the target branch.
+      - name: Check pull request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: bash .github/scripts/check-commit-subject.sh "$PR_TITLE"
+
+  pr-description:
+    name: PR description
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the validation scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Check pull request description
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: bash .github/scripts/check-pr-description.sh
