@@ -132,4 +132,4 @@ classes `<Domain>ApiIntegrationTest`. Test packages mirror the production packag
 | Contract tests between services | No inter-service communication yet |
 | Performance / load tests | None |
 | Automated test of Liquibase rollbacks | Verified manually once for `ms-user` |
-| CI pipeline | None in the repository |
+| CI pipeline | No build or test pipeline. The only workflow, `.github/workflows/conventions.yml`, checks branch names and commit subjects on pull requests |

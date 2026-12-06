@@ -1,0 +1,94 @@
+name: Conventions
+
+# Checks the branch name and the commit subjects of every pull request.
+#
+# Branch:  <type>/<description>
+#   - type: feature, bugfix, hotfix, refactor, test, docs, chore
+#   - description: lowercase letters, numbers and single hyphens; not empty,
+#     no leading/trailing hyphen
+#   - at most 64 characters in total, including the "/"
+#   - e.g. feature/add-user, bugfix/fix-validation, chore/update-dependencies
+#
+# Commit subject (Conventional Commits):  <type>(<scope>)!: <Description>
+#   - scope and "!" are optional
+#   - the first character after ": " is an uppercase letter
+#   - at most 256 characters
+#   - merge commits are skipped
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  branch-name:
+    name: Branch name
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch name
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          max_length=64
+          pattern='^(feature|bugfix|hotfix|refactor|test|docs|chore)/[a-z0-9]+(-[a-z0-9]+)*$'
+
+          if [ "${#BRANCH}" -gt "$max_length" ]; then
+            echo "::error::Branch name '$BRANCH' is ${#BRANCH} characters long; the maximum is $max_length."
+            exit 1
+          fi
+
+          if ! printf '%s' "$BRANCH" | grep -Eq "$pattern"; then
+            echo "::error::Branch name '$BRANCH' must match <type>/<description>."
+            echo "Allowed types: feature, bugfix, hotfix, refactor, test, docs, chore."
+            echo "Description: lowercase letters, numbers and single hyphens; it must not be empty or start/end with a hyphen."
+            echo "Examples: feature/add-user, bugfix/fix-validation, docs/update-readme"
+            exit 1
+          fi
+
+          echo "Branch name '$BRANCH' is valid."
+
+  commit-messages:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pull request commits
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check commit subjects
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          max_length=256
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: [A-Z]'
+          failed=0
+
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            sha="${line%% *}"
+            subject="${line#* }"
+
+            if [ "${#subject}" -gt "$max_length" ]; then
+              echo "::error::$sha: subject is ${#subject} characters long; the maximum is $max_length."
+              failed=1
+            fi
+
+            if ! printf '%s' "$subject" | grep -Eq "$pattern"; then
+              echo "::error::$sha: '$subject' is not a valid Conventional Commits subject."
+              failed=1
+            fi
+          done < <(git log --no-merges --format='%h %s' "$BASE_SHA..$HEAD_SHA")
+
+          if [ "$failed" -ne 0 ]; then
+            echo "Expected: <type>(<scope>)!: <Description>  (scope and ! optional)"
+            echo "Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert"
+            echo "The first character after ': ' must be uppercase; at most $max_length characters."
+            echo "Example: feat(ms-user): Add phone number validation"
+            exit 1
+          fi
+
+          echo "All commit subjects are valid."
