@@ -63,9 +63,12 @@ class UserApiIntegrationTest {
                  "email":"%s","password":"secret-password","phoneNumber":"+994501234567"}
                 """.formatted(username, email);
         String json = mockMvc.perform(post("/api/v1/users")
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
                 .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
         return JsonPath.read(json, "$.id");
     }
 
@@ -75,11 +78,15 @@ class UserApiIntegrationTest {
                 {"firstName":"John","lastName":"Doe","username":"johndoe",
                  "email":"john@example.com","password":"secret-password"}
                 """;
-        String json = mockMvc.perform(post("/api/v1/users").header("X-Request-Id", "it-req-1")
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+        String json = mockMvc.perform(post("/api/v1/users")
+                        .header("X-Request-Id", "it-req-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("X-Request-Id", "it-req-1"))
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
         String id = JsonPath.read(json, "$.id");
 
         // the business event is logged after the real commit, the request line after the response;
@@ -97,7 +104,8 @@ class UserApiIntegrationTest {
         // Stored with a BCrypt hash, never the raw password; email normalized
         User stored = userRepository.findById(UUID.fromString(id)).orElseThrow();
         assertThat(stored.getPassword()).startsWith("$2").isNotEqualTo("secret-password");
-        assertThat(passwordEncoder.matches("secret-password", stored.getPassword())).isTrue();
+        assertThat(passwordEncoder.matches("secret-password", stored.getPassword()))
+                .isTrue();
         assertThat(stored.getEmail()).isEqualTo("john@example.com");
 
         mockMvc.perform(get("/api/v1/users/{id}", id))
@@ -115,16 +123,15 @@ class UserApiIntegrationTest {
                  "email":"johnny@example.com","phoneNumber":null,"status":"BLOCKED"}
                 """;
         mockMvc.perform(put("/api/v1/users/{id}", id)
-                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(update))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("johnny"))
                 .andExpect(jsonPath("$.status").value("BLOCKED"))
                 .andExpect(jsonPath("$.phoneNumber").doesNotExist());
 
-        mockMvc.perform(delete("/api/v1/users/{id}", id))
-                .andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/v1/users/{id}", id))
-                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/users/{id}", id)).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/users/{id}", id)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -135,7 +142,9 @@ class UserApiIntegrationTest {
                 {"firstName":"A","lastName":"B","username":"JohnDoe",
                  "email":"other@example.com","password":"secret-password"}
                 """;
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(sameUsername))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sameUsername))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Username is already taken"));
 
@@ -144,7 +153,9 @@ class UserApiIntegrationTest {
                 {"firstName":"A","lastName":"B","username":"other",
                  "email":"JOHN@example.com","password":"secret-password"}
                 """;
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(sameEmail))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sameEmail))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Email is already registered"));
     }
@@ -159,7 +170,8 @@ class UserApiIntegrationTest {
                  "email":"first@example.com","status":"ACTIVE"}
                 """;
         mockMvc.perform(put("/api/v1/users/{id}", secondId)
-                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(update))
                 .andExpect(status().isConflict());
     }
 
@@ -172,7 +184,8 @@ class UserApiIntegrationTest {
                  "email":"john@example.com","phoneNumber":"","status":"ACTIVE"}
                 """;
         mockMvc.perform(put("/api/v1/users/{id}", id)
-                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(update))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.firstName").value("Johnny"))
                 .andExpect(jsonPath("$.phoneNumber").doesNotExist()); // "" clears the phone number
@@ -185,7 +198,8 @@ class UserApiIntegrationTest {
                  "email":"someone@example.com","status":"ACTIVE"}
                 """;
         mockMvc.perform(put("/api/v1/users/{id}", UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(update))
                 .andExpect(status().isNotFound());
     }
 
@@ -193,8 +207,10 @@ class UserApiIntegrationTest {
     void timestampsAreStoredInUtc() throws Exception {
         String id = createUser("johndoe", "john@example.com");
 
-        LocalDateTime createdAt = userRepository.findById(UUID.fromString(id)).orElseThrow().getCreatedAt();
-        Duration offsetFromUtcNow = Duration.between(createdAt, LocalDateTime.now(ZoneOffset.UTC)).abs();
+        LocalDateTime createdAt =
+                userRepository.findById(UUID.fromString(id)).orElseThrow().getCreatedAt();
+        Duration offsetFromUtcNow =
+                Duration.between(createdAt, LocalDateTime.now(ZoneOffset.UTC)).abs();
         assertThat(offsetFromUtcNow).isLessThan(Duration.ofMinutes(1));
     }
 
@@ -209,9 +225,12 @@ class UserApiIntegrationTest {
                  "email":"john@example.com","status":"ACTIVE"}
                 """;
         String json = mockMvc.perform(put("/api/v1/users/{id}", id)
-                        .contentType(MediaType.APPLICATION_JSON).content(update))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(update))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
 
         // The response already carries the new timestamp (saveAndFlush runs @PreUpdate) ...
         LocalDateTime createdInResponse = LocalDateTime.parse(JsonPath.read(json, "$.createdAt"));

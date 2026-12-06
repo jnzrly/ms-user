@@ -28,6 +28,7 @@ Every rule carries one of these labels:
 | [Database standards](database-standards.md) | PostgreSQL, entities, ids, naming, Liquibase, constraints, transactions, timestamps, ownership |
 | [Error handling standards](error-handling-standards.md) | Exceptions, global handler, error format, status mapping, logging, sensitive data |
 | [Testing standards](testing-standards.md) | Unit, web-layer and integration tests, naming, test data, Testcontainers |
+| [Git, CI/CD and quality standards](git-and-ci-standards.md) | Branch names, commit messages, pull requests, CI workflows, formatting, Checkstyle, coverage, security scans, licenses, branch protection |
 
 ---
 
@@ -90,6 +91,9 @@ messaging, how calls are authenticated, and how failures are handled. Until then
 | Use Spring Boot starters where they exist (e.g. `spring-boot-starter-liquibase`). | **Proposed** |
 | Only add dependencies that are used. | **Standard** — **ms-user deviation:** `testcontainers-junit-jupiter` is declared but not used |
 | `group = 'com.commercex'`, `rootProject.name = 'ms-<domain>'`. | **Proposed** (as in `ms-user`) |
+| Dependency updates arrive as Dependabot pull requests (Gradle and GitHub Actions, weekly) and are never merged automatically. | **Standard** (ADR-021) |
+| Runtime dependencies must have a license from the allowlist `config/license/allowed-licenses.json` (`./gradlew checkLicense`, part of `build`). | **Standard** (check); **Proposed** (allowlist) — see [Git, CI/CD and quality standards](git-and-ci-standards.md#5-security) |
+| A new dependency must not bring a known HIGH or CRITICAL vulnerability (Dependency review on every pull request). | **Standard** (ADR-021) |
 | How several services share build configuration (Gradle multi-project, separate builds) | **Not yet standardized** (depends on repository layout) |
 
 ---
@@ -126,6 +130,8 @@ requests, how roles are represented, and how user status (`BLOCKED`) is enforced
 | No secrets in source code, `application.yml` defaults, tests, documentation or commit history. | **Standard** (ADR-009) |
 | Secrets come from environment variables; locally from a git-ignored `.env`. | **Standard** (ADR-009) |
 | `.env.example` contains only placeholders (e.g. `change-me`). | **Standard** |
+| `.env` and `.env.*` are git-ignored (except `.env.example`). | **Standard** |
+| Every pull request and push is scanned for secrets (Gitleaks in CI, GitHub secret scanning); findings are redacted in logs. A leaked secret is rotated, not only deleted. | **Standard** (ADR-021) |
 | Production secret management (vault, orchestrator secrets) | **Not yet standardized** |
 
 ### Sensitive data
@@ -227,6 +233,9 @@ While building:
 - [ ] Exceptions and error responses per [error handling standards](error-handling-standards.md).
 - [ ] Unit, web-layer and integration tests per [testing standards](testing-standards.md).
 - [ ] `compose.yaml`, `.env.example`, `.gitignore` entry for `.env`.
+- [ ] Spotless, Checkstyle (`config/checkstyle/`), JaCoCo threshold and license check
+      configured as in `ms-user` ([Git, CI/CD and quality standards](git-and-ci-standards.md#4-build-and-code-quality)),
+      and the CI workflows extended to the new service (how depends on the repository layout).
 - [ ] No secrets committed.
 
 Before finishing:

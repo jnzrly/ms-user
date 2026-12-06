@@ -37,8 +37,7 @@ class GlobalExceptionHandlerTest {
 
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
     private final MockHttpServletRequest servletRequest = new MockHttpServletRequest("POST", PATH);
-    private final ServletWebRequest webRequest =
-            new ServletWebRequest(servletRequest, new MockHttpServletResponse());
+    private final ServletWebRequest webRequest = new ServletWebRequest(servletRequest, new MockHttpServletResponse());
 
     // --- database constraint violations --------------------------------------------------
 
@@ -56,7 +55,8 @@ class GlobalExceptionHandlerTest {
         assertThat(problem.getStatus()).isEqualTo(409);
         assertThat(problem.getDetail()).isEqualTo("The request conflicts with existing data");
         assertThat(problem.getInstance()).isEqualTo(URI.create(PATH));
-        assertThat(output).contains("Data integrity violation on constraint 'uk_users_email'")
+        assertThat(output)
+                .contains("Data integrity violation on constraint 'uk_users_email'")
                 .doesNotContain("john@example.com");
     }
 
@@ -70,10 +70,9 @@ class GlobalExceptionHandlerTest {
     // --- unreadable request bodies -------------------------------------------------------
 
     private ProblemDetail unreadable(Throwable cause) {
-        var ex = new HttpMessageNotReadableException("JSON parse error", cause,
-                new MockHttpInputMessage(new byte[0]));
-        ResponseEntity<Object> response = handler.handleHttpMessageNotReadable(
-                ex, new HttpHeaders(), HttpStatus.BAD_REQUEST, webRequest);
+        var ex = new HttpMessageNotReadableException("JSON parse error", cause, new MockHttpInputMessage(new byte[0]));
+        ResponseEntity<Object> response =
+                handler.handleHttpMessageNotReadable(ex, new HttpHeaders(), HttpStatus.BAD_REQUEST, webRequest);
         assertThat(response).isNotNull();
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         return (ProblemDetail) response.getBody();
@@ -133,8 +132,8 @@ class GlobalExceptionHandlerTest {
     void handleExceptionInternal_addsRequestPathAsInstance() {
         ProblemDetail body = ProblemDetail.forStatus(HttpStatus.METHOD_NOT_ALLOWED);
 
-        handler.handleExceptionInternal(new RuntimeException(), body, new HttpHeaders(),
-                HttpStatus.METHOD_NOT_ALLOWED, webRequest);
+        handler.handleExceptionInternal(
+                new RuntimeException(), body, new HttpHeaders(), HttpStatus.METHOD_NOT_ALLOWED, webRequest);
 
         assertThat(body.getInstance()).isEqualTo(URI.create(PATH));
     }
@@ -144,8 +143,8 @@ class GlobalExceptionHandlerTest {
         ProblemDetail body = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
         body.setInstance(URI.create("/already/set"));
 
-        handler.handleExceptionInternal(new RuntimeException(), body, new HttpHeaders(),
-                HttpStatus.BAD_REQUEST, webRequest);
+        handler.handleExceptionInternal(
+                new RuntimeException(), body, new HttpHeaders(), HttpStatus.BAD_REQUEST, webRequest);
 
         assertThat(body.getInstance()).isEqualTo(URI.create("/already/set"));
     }
@@ -154,16 +153,16 @@ class GlobalExceptionHandlerTest {
     void handleExceptionInternal_skipsInstanceWhenRequestIsNotAServletRequest() {
         ProblemDetail body = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
 
-        handler.handleExceptionInternal(new RuntimeException(), body, new HttpHeaders(),
-                HttpStatus.BAD_REQUEST, mock(WebRequest.class));
+        handler.handleExceptionInternal(
+                new RuntimeException(), body, new HttpHeaders(), HttpStatus.BAD_REQUEST, mock(WebRequest.class));
 
         assertThat(body.getInstance()).isNull();
     }
 
     @Test
     void handleExceptionInternal_leavesOtherBodiesUntouched() {
-        ResponseEntity<Object> response = handler.handleExceptionInternal(new RuntimeException(), "plain text",
-                new HttpHeaders(), HttpStatus.BAD_REQUEST, webRequest);
+        ResponseEntity<Object> response = handler.handleExceptionInternal(
+                new RuntimeException(), "plain text", new HttpHeaders(), HttpStatus.BAD_REQUEST, webRequest);
 
         assertThat(response).isNotNull();
         assertThat(response.getBody()).isEqualTo("plain text");

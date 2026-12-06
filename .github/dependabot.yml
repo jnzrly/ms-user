@@ -1,0 +1,59 @@
+# Dependency update pull requests (docs/standards/git-and-ci-standards.md, section 5).
+# Updates are never merged automatically: every pull request goes through the same
+# checks and review as any other change.
+#
+# Dependabot names its own branches (dependabot/...) and writes its own commit messages,
+# so the Standards workflow skips the branch, commit and title checks for its pull
+# requests. The prefixes below still give them a Conventional Commits type and scope
+# ("build(deps): ...", "ci(deps): ...").
+#
+# Not covered by Dependabot: tool versions written as plain strings in build.gradle
+# (Checkstyle `toolVersion`, JaCoCo `toolVersion`, `palantirJavaFormat('...')`) and the
+# Gitleaks version in security.yml. Update those by hand.
+
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      # Spring Boot and its BOM-managed libraries move together.
+      spring-boot:
+        patterns:
+          - 'org.springframework.boot*'
+          - 'io.spring.dependency-management'
+        update-types: [minor, patch]
+      # Quality and compliance plugins (Spotless, license report).
+      build-plugins:
+        patterns:
+          - 'com.diffplug.spotless*'
+          - 'com.github.jk1.dependency-license-report*'
+        update-types: [minor, patch]
+      # Everything else: one pull request for compatible (minor and patch) updates.
+      # Major updates always get their own pull request.
+      other-minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions:
+        patterns: ['*']

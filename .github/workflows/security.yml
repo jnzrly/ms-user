@@ -1,0 +1,108 @@
+name: Security
+
+# Dependency and secret scanning (docs/standards/git-and-ci-standards.md, section 5).
+#   - Dependency graph: Gradle dependencies are not detected by GitHub on their own; this
+#     workflow resolves them and submits them to the dependency graph. That feeds
+#     Dependabot alerts and the "Dependency review" check.
+#   - Dependency review (pull requests): fails on new dependencies with a known HIGH or
+#     CRITICAL vulnerability.
+#   - Secret scan: Gitleaks over the new commits of a pull request, and over the full
+#     history on pushes and weekly. Findings are redacted: secret values never reach the log.
+# License checks run in the Build workflow (`checkLicense`), not here.
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  schedule:
+    - cron: '17 3 * * 1' # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+  # sha256 of gitleaks_8.30.1_linux_x64.tar.gz from the release's checksums.txt
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # submit the dependency snapshot of the pull request head
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # Pull request: submit the snapshot of the head, so the review can compare it with the
+      # base. Push / schedule: keep the dependency graph of main and develop up to date.
+      - name: Submit Gradle dependency graph
+        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      - name: Review dependency changes
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 120
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Gitleaks
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+
+      - name: Scan for secrets
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            log_opts="$BASE_SHA..$HEAD_SHA"
+            echo "Scanning the commits of this pull request."
+          else
+            log_opts="--all"
+            echo "Scanning the full history."
+          fi
+
+          # --redact: findings show where a secret is, never its value.
+          if ! "$RUNNER_TEMP/gitleaks" git . --log-opts="$log_opts" --redact --no-banner --verbose; then
+            echo "::error title=Secret scan::Gitleaks found possible secrets (values redacted above)."
+            echo "Remove the secret from the history and ROTATE it: once pushed, consider it leaked."
+            echo "A false positive can be allowed in a .gitleaks.toml or .gitleaksignore file."
+            exit 1
+          fi

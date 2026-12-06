@@ -18,6 +18,4 @@ public record UserResponse(
         String phoneNumber,
         UserStatus status,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
-) {
-}
+        LocalDateTime updatedAt) {}

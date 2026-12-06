@@ -8,8 +8,7 @@ import java.util.Locale;
  */
 final class InputNormalizer {
 
-    private InputNormalizer() {
-    }
+    private InputNormalizer() {}
 
     static String trim(String value) {
         return value == null ? null : value.trim();

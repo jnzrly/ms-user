@@ -48,8 +48,7 @@ public class UserMapper {
                 user.getPhoneNumber(),
                 user.getStatus(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
-        );
+                user.getUpdatedAt());
     }
 
     public List<UserResponse> toResponseList(List<User> users) {

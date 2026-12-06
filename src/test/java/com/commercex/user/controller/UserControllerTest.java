@@ -53,10 +53,13 @@ class UserControllerTest {
     void create_returns201WithLocationAndNoPassword() throws Exception {
         UUID id = UUID.randomUUID();
         LocalDateTime now = LocalDateTime.now();
-        when(userService.create(any(CreateUserRequest.class))).thenReturn(new UserResponse(
-                id, "John", "Doe", "johndoe", "john@example.com", null, UserStatus.ACTIVE, now, now));
+        when(userService.create(any(CreateUserRequest.class)))
+                .thenReturn(new UserResponse(
+                        id, "John", "Doe", "johndoe", "john@example.com", null, UserStatus.ACTIVE, now, now));
 
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", endsWith("/api/v1/users/" + id)))
                 .andExpect(jsonPath("$.id").value(id.toString()))
@@ -68,9 +71,7 @@ class UserControllerTest {
         when(userService.getById(any())).thenThrow(new UserNotFoundException(UUID.randomUUID()));
 
         // a generated id on success and on errors
-        mockMvc.perform(get("/api/v1/users"))
-                .andExpect(status().isOk())
-                .andExpect(header().exists("X-Request-Id"));
+        mockMvc.perform(get("/api/v1/users")).andExpect(status().isOk()).andExpect(header().exists("X-Request-Id"));
         mockMvc.perform(get("/api/v1/users/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound())
                 .andExpect(header().exists("X-Request-Id"));
@@ -86,7 +87,9 @@ class UserControllerTest {
                  "email":"not-an-email","password":"short"}
                 """;
 
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Validation failed"))
                 .andExpect(jsonPath("$.errors.firstName").exists())
@@ -101,7 +104,9 @@ class UserControllerTest {
     @Test
     void create_returns400ListingEveryMissingField() throws Exception {
         // Missing fields must reach validation, not break normalization in the DTO constructor
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Validation failed"))
                 .andExpect(jsonPath("$.errors.firstName").value("must not be blank"))
@@ -118,14 +123,18 @@ class UserControllerTest {
     void create_returns409WhenEmailTaken() throws Exception {
         when(userService.create(any())).thenThrow(new DuplicateEmailException());
 
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));
     }
 
     @Test
     void create_returns400ForMalformedJson() throws Exception {
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content("{oops"))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{oops"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Malformed request body"))
                 .andExpect(jsonPath("$.instance").value("/api/v1/users"));
@@ -172,7 +181,9 @@ class UserControllerTest {
                  "email":"john@example.com","password":"%s"}
                 """.formatted("ü".repeat(40));
 
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.password").value("must be at most 72 bytes long (UTF-8)"));
 
@@ -186,7 +197,9 @@ class UserControllerTest {
                  "email":"john@example.com","password":"secret-password","phoneNumber":"12-34"}
                 """;
 
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.phoneNumber").exists());
     }
@@ -199,7 +212,8 @@ class UserControllerTest {
                 """;
 
         mockMvc.perform(put("/api/v1/users/{id}", UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Validation failed"))
                 .andExpect(jsonPath("$.errors.status").value("must be one of [ACTIVE, BLOCKED]"));
@@ -209,10 +223,13 @@ class UserControllerTest {
 
     @Test
     void databaseConstraintViolation_returns409WithoutDatabaseDetails() throws Exception {
-        when(userService.create(any())).thenThrow(new DataIntegrityViolationException(
-                "duplicate key value violates unique constraint \"uk_users_email\" Key (email)=(john@example.com)"));
+        String databaseMessage =
+                "duplicate key value violates unique constraint \"uk_users_email\" Key (email)=(john@example.com)";
+        when(userService.create(any())).thenThrow(new DataIntegrityViolationException(databaseMessage));
 
-        mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("The request conflicts with existing data"));
     }

@@ -54,8 +54,7 @@ public class UserServiceImpl implements UserService {
         User user = userMapper.toEntity(request);
         user.setPassword(passwordEncoder.encode(request.password()));
         User saved = userRepository.save(user);
-        afterCommit(() -> log.atInfo().addKeyValue("user.id", saved.getId())
-                .log("User created: id={}", saved.getId()));
+        afterCommit(() -> log.atInfo().addKeyValue("user.id", saved.getId()).log("User created: id={}", saved.getId()));
         return userMapper.toResponse(saved);
     }
 
@@ -85,8 +84,8 @@ public class UserServiceImpl implements UserService {
         // Flushing now runs @PreUpdate, so the response carries the new updatedAt.
         // (Without it, the UPDATE would only happen at commit, after the response was built.)
         User saved = userRepository.saveAndFlush(user);
-        afterCommit(() -> log.atInfo().addKeyValue("user.id", id)
-                .log("User updated: id={}, status={}", id, saved.getStatus()));
+        afterCommit(() ->
+                log.atInfo().addKeyValue("user.id", id).log("User updated: id={}, status={}", id, saved.getStatus()));
         return userMapper.toResponse(saved);
     }
 
@@ -113,7 +112,6 @@ public class UserServiceImpl implements UserService {
     }
 
     private User findUser(UUID id) {
-        return userRepository.findById(id)
-                .orElseThrow(() -> new UserNotFoundException(id));
+        return userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
     }
 }

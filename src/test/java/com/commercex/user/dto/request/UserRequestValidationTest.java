@@ -84,8 +84,9 @@ class UserRequestValidationTest {
 
     @Test
     void validCreateRequest_hasNoViolations() {
-        assertThat(invalidFields(new CreateUserRequest("Aysel", "Mammadova", "aysel.m", "aysel@example.com",
-                "Str0ngPass!", "+994501234567"))).isEmpty();
+        assertThat(invalidFields(new CreateUserRequest(
+                        "Aysel", "Mammadova", "aysel.m", "aysel@example.com", "Str0ngPass!", "+994501234567")))
+                .isEmpty();
     }
 
     @Test
@@ -216,8 +217,9 @@ class UserRequestValidationTest {
 
     @Test
     void validUpdateRequest_hasNoViolations() {
-        assertThat(invalidFields(new UpdateUserRequest("Leyla", "Aliyeva", "leyla.a", "leyla@example.com",
-                null, UserStatus.ACTIVE))).isEmpty();
+        assertThat(invalidFields(new UpdateUserRequest(
+                        "Leyla", "Aliyeva", "leyla.a", "leyla@example.com", null, UserStatus.ACTIVE)))
+                .isEmpty();
     }
 
     @Test
@@ -228,10 +230,9 @@ class UserRequestValidationTest {
 
     @Test
     void updateRequest_appliesTheSameFieldRulesAsCreate() {
-        var request = new UpdateUserRequest("A".repeat(51), "Aliyeva", "ab", "not-an-email",
-                "123456", UserStatus.ACTIVE);
+        var request =
+                new UpdateUserRequest("A".repeat(51), "Aliyeva", "ab", "not-an-email", "123456", UserStatus.ACTIVE);
 
-        assertThat(invalidFields(request))
-                .containsExactlyInAnyOrder("firstName", "username", "email", "phoneNumber");
+        assertThat(invalidFields(request)).containsExactlyInAnyOrder("firstName", "username", "email", "phoneNumber");
     }
 }

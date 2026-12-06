@@ -22,7 +22,9 @@ docs/
 │   ├── api-standards.md               REST: URLs, methods, status codes, DTOs, pagination
 │   ├── database-standards.md          PostgreSQL, entities, Liquibase, transactions
 │   ├── error-handling-standards.md    exceptions, error format, logging
-│   └── testing-standards.md           unit, web-layer, integration tests
+│   ├── testing-standards.md           unit, web-layer, integration tests
+│   └── git-and-ci-standards.md        branches, commits, PRs, CI workflows, quality
+│                                      gates, security scans, branch protection
 └── services/
     └── ms-user/                       documentation of the ms-user service
 ```

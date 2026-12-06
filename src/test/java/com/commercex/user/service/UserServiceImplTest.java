@@ -57,13 +57,11 @@ class UserServiceImplTest {
     }
 
     private static CreateUserRequest createRequest() {
-        return new CreateUserRequest("John", "Doe", "JohnDoe", "John@Example.com",
-                "secret-password", "+994501234567");
+        return new CreateUserRequest("John", "Doe", "JohnDoe", "John@Example.com", "secret-password", "+994501234567");
     }
 
     private static UpdateUserRequest updateRequest() {
-        return new UpdateUserRequest("Johnny", "Doe", "johnny", "johnny@example.com",
-                null, UserStatus.BLOCKED);
+        return new UpdateUserRequest("Johnny", "Doe", "johnny", "johnny@example.com", null, UserStatus.BLOCKED);
     }
 
     @Test
@@ -76,8 +74,8 @@ class UserServiceImplTest {
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(saved.capture());
         assertThat(saved.getValue().getPassword()).isEqualTo("hashed");
-        assertThat(saved.getValue().getEmail()).isEqualTo("john@example.com");   // normalized
-        assertThat(saved.getValue().getUsername()).isEqualTo("johndoe");         // normalized
+        assertThat(saved.getValue().getEmail()).isEqualTo("john@example.com"); // normalized
+        assertThat(saved.getValue().getUsername()).isEqualTo("johndoe"); // normalized
         assertThat(response.username()).isEqualTo("johndoe");
     }
 
@@ -85,8 +83,7 @@ class UserServiceImplTest {
     void create_rejectsDuplicateUsername() {
         when(userRepository.existsByUsername("johndoe")).thenReturn(true);
 
-        assertThatThrownBy(() -> userService.create(createRequest()))
-                .isInstanceOf(DuplicateUsernameException.class);
+        assertThatThrownBy(() -> userService.create(createRequest())).isInstanceOf(DuplicateUsernameException.class);
         verify(userRepository, never()).save(any());
     }
 
@@ -94,8 +91,7 @@ class UserServiceImplTest {
     void create_rejectsDuplicateEmail() {
         when(userRepository.existsByEmail("john@example.com")).thenReturn(true);
 
-        assertThatThrownBy(() -> userService.create(createRequest()))
-                .isInstanceOf(DuplicateEmailException.class);
+        assertThatThrownBy(() -> userService.create(createRequest())).isInstanceOf(DuplicateEmailException.class);
         verify(userRepository, never()).save(any());
     }
 
@@ -139,8 +135,7 @@ class UserServiceImplTest {
         UUID id = UUID.randomUUID();
         when(userRepository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> userService.delete(id))
-                .isInstanceOf(UserNotFoundException.class);
+        assertThatThrownBy(() -> userService.delete(id)).isInstanceOf(UserNotFoundException.class);
         verify(userRepository, never()).delete(any());
     }
 
@@ -150,8 +145,7 @@ class UserServiceImplTest {
         when(userRepository.findById(id)).thenReturn(Optional.of(new User()));
         when(userRepository.existsByEmailAndIdNot("johnny@example.com", id)).thenReturn(true);
 
-        assertThatThrownBy(() -> userService.update(id, updateRequest()))
-                .isInstanceOf(DuplicateEmailException.class);
+        assertThatThrownBy(() -> userService.update(id, updateRequest())).isInstanceOf(DuplicateEmailException.class);
         verify(userRepository, never()).saveAndFlush(any());
     }
 
@@ -160,8 +154,7 @@ class UserServiceImplTest {
         // BCrypt is deliberately slow: rejected requests must not pay for it
         when(userRepository.existsByEmail("john@example.com")).thenReturn(true);
 
-        assertThatThrownBy(() -> userService.create(createRequest()))
-                .isInstanceOf(DuplicateEmailException.class);
+        assertThatThrownBy(() -> userService.create(createRequest())).isInstanceOf(DuplicateEmailException.class);
         verifyNoInteractions(passwordEncoder);
     }
 
@@ -247,8 +240,8 @@ class UserServiceImplTest {
                 .contains("User created: id=" + id)
                 .contains("User updated: id=" + id + ", status=BLOCKED")
                 .contains("User deleted: id=" + id)
-                .doesNotContain("example.com")   // email
-                .doesNotContain("johndoe")       // username
+                .doesNotContain("example.com") // email
+                .doesNotContain("johndoe") // username
                 .doesNotContain("+994501234567") // phone
                 .doesNotContain("secret-password");
     }
@@ -274,8 +267,7 @@ class UserServiceImplTest {
         UUID id = UUID.randomUUID();
         when(userRepository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> userService.update(id, updateRequest()))
-                .isInstanceOf(UserNotFoundException.class);
+        assertThatThrownBy(() -> userService.update(id, updateRequest())).isInstanceOf(UserNotFoundException.class);
         verify(userRepository, never()).saveAndFlush(any());
     }
 }

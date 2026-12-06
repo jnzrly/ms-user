@@ -103,7 +103,8 @@ If no standard annotation fits, a custom constraint is two small classes — see
 ## Verifying your change
 
 ```bash
-./gradlew build          # compiles, runs all tests, builds the jar
+./gradlew spotlessApply  # formats the code (CI only checks the formatting)
+./gradlew build          # compiles, runs all tests and every quality check, builds the jar
 ```
 
 Then start the application and try the affected endpoints (see
@@ -111,7 +112,8 @@ Then start the application and try the affected endpoints (see
 
 Checklist before committing:
 
-- [ ] `./gradlew build` passes.
+- [ ] `./gradlew build` passes (tests, 80 % line coverage, Checkstyle, Spotless, licenses).
+- [ ] Branch name and commit messages follow [Git, CI/CD and quality standards](../../../standards/git-and-ci-standards.md#1-branch-names).
 - [ ] Schema changes are in a **new** changeset; no applied changeset was edited.
 - [ ] No passwords, hashes or personal data in responses, error messages or logs.
 - [ ] No `.env` or other secrets staged (`git status`).

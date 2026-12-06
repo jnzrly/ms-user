@@ -1,7 +1,17 @@
+import com.github.jk1.license.filter.LicenseBundleNormalizer
+import com.github.jk1.license.render.CsvReportRenderer
+import com.github.jk1.license.render.InventoryHtmlReportRenderer
+
 plugins {
     id 'java'
     id 'org.springframework.boot' version '4.2.0'
     id 'io.spring.dependency-management' version '1.1.7'
+
+    // Quality and compliance checks; all of them run as part of `./gradlew check` / `build`.
+    id 'checkstyle'
+    id 'jacoco'
+    id 'com.diffplug.spotless' version '8.12.0'
+    id 'com.github.jk1.dependency-license-report' version '3.1.6'
 }
 
 group = 'com.commercex'
@@ -59,4 +69,73 @@ tasks.named('test') {
     // Tests never write the log file, even when LOG_FILE is set in .env: otherwise test
     // runs (including their deliberate errors) would end up in Kibana next to real logs.
     systemProperty 'LOG_FILE', ''
+    finalizedBy 'jacocoTestReport'
+}
+
+// ---------------------------------------------------------------------------------------
+// Code quality and compliance (see docs/standards/git-and-ci-standards.md, section 4)
+// ---------------------------------------------------------------------------------------
+
+// Formatting. CI only runs `spotlessCheck` (part of `check`); run `./gradlew spotlessApply`
+// locally to fix formatting. Palantir Java Format keeps 4-space indentation, 120 columns.
+spotless {
+    java {
+        target 'src/*/java/**/*.java'
+        lineEndings = com.diffplug.spotless.LineEnding.UNIX // same as .gitattributes, on every OS
+        palantirJavaFormat('2.103.0')
+        // IntelliJ's default import layout: all other imports, then javax/java, then statics.
+        importOrder('', 'javax|java', '\\#')
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+
+// Naming, imports and common coding mistakes; formatting itself is left to Spotless.
+checkstyle {
+    toolVersion = '14.5.0'
+    configDirectory = file('config/checkstyle')
+    maxWarnings = 0
+}
+
+// Coverage. Minimum line coverage for the whole service; override per run with
+// `./gradlew build -PcoverageMinimum=0.85`.
+def coverageMinimum = (findProperty('coverageMinimum') ?: '0.80') as BigDecimal
+
+jacoco {
+    toolVersion = '0.8.16'
+}
+
+tasks.named('jacocoTestReport') {
+    dependsOn 'test'
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+tasks.named('jacocoTestCoverageVerification') {
+    dependsOn 'test'
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = coverageMinimum
+            }
+        }
+    }
+}
+
+// Licenses of the dependencies that ship with the application (runtime classpath).
+// `checkLicense` fails on a license that is not in config/license/allowed-licenses.json.
+licenseReport {
+    configurations = ['runtimeClasspath'] as String[]
+    filters = [new LicenseBundleNormalizer()]
+    renderers = [new InventoryHtmlReportRenderer('index.html', 'ms-user dependency licenses'),
+                 new CsvReportRenderer()]
+    allowedLicensesFile = file('config/license/allowed-licenses.json')
+}
+
+tasks.named('check') {
+    dependsOn 'jacocoTestCoverageVerification', 'checkLicense'
 }
