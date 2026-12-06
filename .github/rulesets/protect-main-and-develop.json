@@ -4,14 +4,21 @@
   "enforcement": "active",
   "conditions": {
     "ref_name": {
-      "include": ["~DEFAULT_BRANCH", "refs/heads/develop"],
+      "include": [
+        "~DEFAULT_BRANCH",
+        "refs/heads/develop"
+      ],
       "exclude": []
     }
   },
   "bypass_actors": [],
   "rules": [
-    { "type": "deletion" },
-    { "type": "non_fast_forward" },
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
     {
       "type": "pull_request",
       "parameters": {
@@ -20,7 +27,11 @@
         "require_code_owner_review": false,
         "require_last_push_approval": false,
         "required_review_thread_resolution": true,
-        "allowed_merge_methods": ["merge", "squash", "rebase"]
+        "allowed_merge_methods": [
+          "merge",
+          "squash",
+          "rebase"
+        ]
       }
     },
     {
@@ -29,14 +40,50 @@
         "strict_required_status_checks_policy": true,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
-          { "context": "Branch name", "integration_id": 15368 },
-          { "context": "Commit messages", "integration_id": 15368 },
-          { "context": "PR title", "integration_id": 15368 },
-          { "context": "PR description", "integration_id": 15368 },
-          { "context": "Build and test", "integration_id": 15368 },
-          { "context": "Dependency review", "integration_id": 15368 },
-          { "context": "Secret scan", "integration_id": 15368 },
-          { "context": "CodeQL (java)", "integration_id": 15368 }
+          {
+            "context": "Branch name",
+            "integration_id": 15368
+          },
+          {
+            "context": "PR title",
+            "integration_id": 15368
+          },
+          {
+            "context": "PR description",
+            "integration_id": 15368
+          },
+          {
+            "context": "Commit messages",
+            "integration_id": 15368
+          },
+          {
+            "context": "Gradle clean build",
+            "integration_id": 15368
+          },
+          {
+            "context": "Tests",
+            "integration_id": 15368
+          },
+          {
+            "context": "Checkstyle",
+            "integration_id": 15368
+          },
+          {
+            "context": "Spotless check",
+            "integration_id": 15368
+          },
+          {
+            "context": "JaCoCo coverage",
+            "integration_id": 15368
+          },
+          {
+            "context": "Dependency review",
+            "integration_id": 15368
+          },
+          {
+            "context": "Secret scan",
+            "integration_id": 15368
+          }
         ]
       }
     }
