@@ -1,0 +1,10 @@
+# Gitleaks findings that were reviewed and are NOT secrets (docs/standards/git-and-ci-standards.md, section 5).
+# One fingerprint per line, as printed by Gitleaks: <commit>:<file>:<rule>:<line>.
+# Add an entry only after checking the finding; a real secret must be rotated, never ignored.
+
+# compose.elk.yaml: `curl -u "elastic:$${ELASTIC_PASSWORD}"` is a Docker Compose variable
+# reference; the password itself comes from the git-ignored .env file (ADR-009, ADR-019).
+ec64361af55d5b4f6f32d2f50a4f3bba9df4ea65d63c1903413dc498a21c9109:compose.elk.yaml:curl-auth-user:29
+ec64361af55d5b4f6f32d2f50a4f3bba9df4ea65d63c1903413dc498a21c9109:compose.elk.yaml:curl-auth-user:46
+49ef815be8c9d139e579c0be9484742806af8882d1cc6ad7beae8da308f399a1:compose.elk.yaml:curl-auth-user:107
+49ef815be8c9d139e579c0be9484742806af8882d1cc6ad7beae8da308f399a1:compose.elk.yaml:curl-auth-user:111

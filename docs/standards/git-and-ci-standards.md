@@ -119,11 +119,12 @@ production methods are plain camelCase. A justified exception in code:
 Change the default in `build.gradle` to change it for everybody. Coverage of `ms-user` when
 the gate was introduced: **98.9 %** of lines (183 of 185), 100 % of branches.
 
-**Reports.** The CI job uploads the artifact **`build-reports`** (kept 14 days), also when
-the build fails: test results (`build/reports/tests/test/index.html`), JaCoCo
-(`build/reports/jacoco/test/html/index.html`), Checkstyle (`build/reports/checkstyle/`) and
-the license report (`build/reports/dependency-license/index.html`). The job summary shows
-the line coverage.
+**Reports** (GitHub Actions artifacts, kept 14 days, also uploaded when a job fails):
+`build-reports` from **Gradle clean build** (all reports, including the license report
+`build/reports/dependency-license/index.html`), `test-reports` from **Tests**
+(`build/reports/tests/test/index.html`), `coverage-report` from **JaCoCo coverage**
+(`build/reports/jacoco/test/html/index.html`) and `checkstyle-report` from **Checkstyle**
+(only when it fails). The job summaries show the test counts and the line coverage.
 
 ## 5. Security
 
@@ -176,15 +177,24 @@ version is in a comment; Dependabot updates both) and cancel superseded pull req
 | | **Commit messages** | pull request | `check-commit-subject.sh` on every non-merge commit of the pull request (read from the GitHub API) |
 | | **PR title** | pull request (also when edited) | `check-commit-subject.sh` on the title |
 | | **PR description** | pull request (also when edited) | `check-pr-description.sh` on the description |
-| `build.yml` | **Build and test** | pull request, push to `main`/`develop`, manual | `./gradlew clean build` on Temurin 25 with Docker (Testcontainers); uploads `build-reports` |
+| `build.yml` | **Gradle clean build** | pull request, push to `main`/`develop`, manual | `./gradlew clean build` on Temurin 25 with Docker (Testcontainers): compilation, all tests and every quality gate; uploads `build-reports` |
+| | **Tests** | same | `./gradlew test`: all tests (unit, web-layer, integration); uploads `test-reports` |
+| `code-quality.yml` | **Checkstyle** | same | `./gradlew checkstyleMain checkstyleTest` |
+| | **Spotless check** | same | `./gradlew spotlessCheck` (never `spotlessApply`) |
+| | **JaCoCo coverage** | same | `./gradlew test jacocoTestReport jacocoTestCoverageVerification`: line coverage ≥ 80 %; uploads `coverage-report` |
 | `security.yml` | **Dependency review** | pull request (push / weekly: graph submission only) | submits the Gradle dependency graph, then reviews the dependency changes |
 | | **Secret scan** | pull request, push, weekly | Gitleaks |
 | `codeql.yml` | **CodeQL (java)** | pull request, push, weekly | CodeQL analysis |
 
-There is no separate code-quality workflow: Checkstyle, Spotless, JaCoCo and the license
-check are part of Gradle's `check`, so a second workflow would compile and test the code a
-second time. A failing gate is named in the log of **Build and test** (e.g.
-`Execution failed for task ':checkstyleMain'`).
+Every job that runs Gradle uses the local composite action `.github/actions/setup-build`
+(Temurin JDK 25 + Gradle with wrapper validation and the open-source cache).
+
+**Why the quality gates are separate jobs.** Each job is its own status check, so each gate
+can be required on its own in the ruleset and a failure is visible by name on the pull
+request. **Gradle clean build** still runs everything, so it alone proves that the build
+passes exactly as it does locally. The price is that the tests run three times per pull
+request (Gradle clean build, Tests, JaCoCo coverage), in parallel jobs; for a public
+repository the runner minutes are free.
 
 **SHA-256 repository.** This repository uses SHA-256 object ids (64-character commit ids).
 `actions/checkout` supports that since v6.0.3 (it detects the format from the commit id);
@@ -212,8 +222,27 @@ review, **Create**. Or create it by hand:
 | Restrict deletions | ✔ | branch deletion restricted |
 | Block force pushes | ✔ | no force pushes |
 | Require a pull request before merging | ✔ — required approvals: **0** (see below); dismiss stale approvals on push ✔; require conversation resolution ✔ | no direct pushes; merging needs a pull request |
-| Require status checks to pass | ✔ — **Require branches to be up to date before merging** ✔; checks (source *GitHub Actions*): `Branch name`, `Commit messages`, `PR title`, `PR description`, `Build and test`, `Dependency review`, `Secret scan`, `CodeQL (java)` | checks must pass; branch up to date |
+| Require status checks to pass | ✔ — **Require branches to be up to date before merging** ✔; checks (source *GitHub Actions*), see the table below | checks must pass; branch up to date |
 | Require code scanning results (optional) | CodeQL, alerts *High or higher*, security alerts *High or higher* | blocks merging when CodeQL finds new serious issues |
+
+Required status checks (owner decision, 2026-12-07):
+
+| Required check | Why it is required |
+|---|---|
+| `Branch name` | The branch follows the naming convention. |
+| `PR title` | The title is in Conventional Commits format. |
+| `PR description` | The description is not empty. |
+| `Commit messages` | Every commit follows the commit convention. |
+| `Gradle clean build` | The project compiles and the full build passes. |
+| `Tests` | All tests pass. |
+| `Checkstyle` | The Java coding conventions are not violated. |
+| `Spotless check` | The code is formatted. |
+| `JaCoCo coverage` | Line coverage is at least 80 %. |
+| `Dependency review` | No dependency with a HIGH or CRITICAL vulnerability is merged. Needs the **dependency graph** to be enabled (below); without it this check always fails. |
+| `Secret scan` | No secret or API key is committed by accident. |
+
+`CodeQL (java)` runs on every pull request but is not a required check; add it to the list
+to make it one.
 
 The status check names only appear in the selection list after each workflow has run once
 (open a pull request first). **Required approvals are 0** because the repository has a single
@@ -224,7 +253,7 @@ second reviewer joins.
 
 | Setting | Where | Value |
 |---|---|---|
-| Dependency graph | Settings → Advanced Security (or Code security) | Enabled (default for public repositories) |
+| Dependency graph | Settings → Advanced Security (or Code security) | **Enabled** — it was off in this repository; `Dependency review` fails with "The Dependency graph is disabled for this repository" until it is on |
 | Dependabot alerts and security updates | same page | Enabled |
 | Secret scanning and push protection | same page | Enabled (free for public repositories) |
 | Code scanning | same page | **Advanced** setup (this `codeql.yml`); the *default setup* must stay **disabled** |
@@ -239,7 +268,7 @@ Requirements: JDK 25 (`JAVA_HOME`), Docker running (integration tests), Git Bash
 for the scripts.
 
 ```bash
-./gradlew clean build                 # everything CI's "Build and test" runs
+./gradlew clean build                 # everything CI's "Gradle clean build" runs
 ./gradlew spotlessApply               # fix formatting (do this before committing)
 ./gradlew spotlessCheck               # formatting only
 ./gradlew checkstyleMain checkstyleTest

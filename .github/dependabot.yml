@@ -44,7 +44,8 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions
-    directory: /
+    # Workflows, plus the actions used inside the local composite action.
+    directories: [/, /.github/actions/setup-build]
     schedule:
       interval: weekly
       day: monday
