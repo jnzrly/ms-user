@@ -527,7 +527,7 @@ Details: [Git, CI/CD and quality standards](../standards/git-and-ci-standards.md
 | Alternative | Why not |
 |---|---|
 | google-java-format | 2-space indentation would rewrite every line of `ms-user`; Palantir keeps the existing 4-space style and changed only line wrapping in 18 files. |
-| A separate code-quality workflow | Would compile and test a second time; the gates are already part of `check`. |
+| One CI job for build, tests and all quality gates | Simpler and runs the tests once, but a single check cannot make each gate a separate required check, which the owner asked for (2026-12-07). Tests now run in three parallel jobs. |
 | `gitleaks/gitleaks-action` | Needs a license key for organization accounts; the pinned CLI with checksum verification does the same without a key. |
 | CodeQL `build-mode: none` | Does not see exactly what Gradle compiles; a manual Gradle build is more accurate. |
 | Dependency review license check | Only covers changed dependencies that GitHub can identify; the Gradle license report covers the whole runtime classpath and produces a report. |

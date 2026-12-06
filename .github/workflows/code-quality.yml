@@ -1,0 +1,107 @@
+name: Code quality
+
+# Code quality gates (docs/standards/git-and-ci-standards.md, section 4), one status check
+# each so each can be required in the ruleset. The same tasks are part of `./gradlew build`.
+#   - Checkstyle: naming, unused/duplicate/wildcard imports, braces, common mistakes
+#   - Spotless check: formatting (`spotlessCheck` only; CI never rewrites files)
+#   - JaCoCo coverage: line coverage >= the threshold in build.gradle (80 %)
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-quality-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checkstyle:
+    name: Checkstyle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25 and Gradle
+        uses: ./.github/actions/setup-build
+
+      - name: Run Checkstyle
+        run: ./gradlew checkstyleMain checkstyleTest --no-daemon
+
+      - name: Upload Checkstyle report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checkstyle-report
+          path: build/reports/checkstyle/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  spotless:
+    name: Spotless check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25 and Gradle
+        uses: ./.github/actions/setup-build
+
+      - name: Check formatting
+        run: |
+          if ! ./gradlew spotlessCheck --no-daemon; then
+            echo "::error title=Spotless check::Code is not formatted. Run './gradlew spotlessApply' locally and commit the result."
+            exit 1
+          fi
+
+  coverage:
+    name: JaCoCo coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25 and Gradle
+        uses: ./.github/actions/setup-build
+
+      # Runs the tests (needed for coverage data), then checks the threshold.
+      - name: Measure and verify coverage
+        run: ./gradlew test jacocoTestReport jacocoTestCoverageVerification --no-daemon
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          report=build/reports/jacoco/test/jacocoTestReport.xml
+          if [ -f "$report" ]; then
+            line=$(grep -o '<counter type="LINE"[^/]*/>' "$report" | tail -1)
+            missed=$(echo "$line" | sed -E 's/.*missed="([0-9]+)".*/\1/')
+            covered=$(echo "$line" | sed -E 's/.*covered="([0-9]+)".*/\1/')
+            percent=$(awk -v c="$covered" -v m="$missed" 'BEGIN { printf "%.2f", 100 * c / (c + m) }')
+            echo "### Line coverage: ${percent}% (${covered} of $((covered + missed)) lines; minimum 80%)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Line coverage: no report (the tests did not run)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: build/reports/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
