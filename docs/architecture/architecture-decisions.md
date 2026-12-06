@@ -22,6 +22,7 @@ what follows from it.
 | *Standards brief* | The owner's brief that requested these architecture standards |
 | *ms-user implementation* | Code that exists, but whose design was chosen during implementation without separate approval |
 | *ELK request* | The owner's request to connect `ms-user` to Elasticsearch, Logstash and Kibana, the owner's choices on log transport, log format and where the stack lives, and the owner's approval of the result |
+| *Engineering standards brief* | The owner's brief that requested the Git conventions, CI checks, quality gates and security scans of ADR-021 |
 
 **Changing a decision.** Add a new ADR (or change the status of an existing one to
 *Deprecated* with a reference to its replacement). Do not silently edit the decision text of
@@ -51,6 +52,7 @@ an accepted ADR.
 | [018](#adr-018-java-package-root-for-services) | Java package root for services | Proposed |
 | [019](#adr-019-local-log-stack-elk-with-ecs-json-log-files) | Local log stack (ELK) with ECS JSON log files | Accepted |
 | [020](#adr-020-request-ids-and-request-logging) | Request ids and request logging | Accepted |
+| [021](#adr-021-engineering-standards-enforced-in-ci) | Engineering standards enforced in CI | Accepted (tool choices Proposed) |
 
 Topics that have **no decision yet** are listed under [Open questions](#open-questions).
 
@@ -492,6 +494,51 @@ status. Log levels per environment remain open.
 
 ---
 
+## ADR-021: Engineering standards enforced in CI
+
+**Status:** Accepted — *Engineering standards brief* (the owner specified the rules, the
+tools to use where named, the 80 % coverage threshold and Java 25). The concrete choices
+made during implementation are **Proposed**: the Palantir formatter, the Checkstyle rule
+set, the license allowlist and the Dependabot grouping.
+
+**Context.** Conventions were documented but checked only by hand, and there was no CI
+apart from a branch name and commit message check. The owner asked for Git, pull request,
+build, quality and security rules that every pull request must pass.
+
+**Decision.**
+
+- **Git conventions** checked on every pull request by `.github/workflows/standards.yml`:
+  branch `<type>/<description>` (≤ 64 characters); Conventional Commits with a mandatory
+  scope and an uppercase description (≤ 256 characters) for commit subjects and pull
+  request titles; non-empty pull request description with a template.
+- **Build**: `./gradlew clean build` on Temurin JDK 25. Quality gates are attached to
+  Gradle's `check`, so the same command enforces them locally and in CI: JaCoCo line
+  coverage ≥ 80 % (configurable), Checkstyle, Spotless (`spotlessCheck` only in CI) and a
+  dependency license allowlist.
+- **Security**: GitHub Dependency review (fails on HIGH/CRITICAL), Gradle dependency graph
+  submission, Dependabot (Gradle and GitHub Actions, never auto-merged), Gitleaks
+  (redacted), CodeQL (`security-extended`).
+- **Branch protection** is a GitHub ruleset (`.github/rulesets/`), configured by the owner.
+
+Details: [Git, CI/CD and quality standards](../standards/git-and-ci-standards.md).
+
+**Alternatives considered.**
+
+| Alternative | Why not |
+|---|---|
+| google-java-format | 2-space indentation would rewrite every line of `ms-user`; Palantir keeps the existing 4-space style and changed only line wrapping in 18 files. |
+| A separate code-quality workflow | Would compile and test a second time; the gates are already part of `check`. |
+| `gitleaks/gitleaks-action` | Needs a license key for organization accounts; the pinned CLI with checksum verification does the same without a key. |
+| CodeQL `build-mode: none` | Does not see exactly what Gradle compiles; a manual Gradle build is more accurate. |
+| Dependency review license check | Only covers changed dependencies that GitHub can identify; the Gradle license report covers the whole runtime classpath and produces a report. |
+
+**Consequences.** Pull requests that break a rule cannot be merged once the ruleset is
+active. `ms-user` was reformatted once (whitespace only) to satisfy Spotless. New services
+copy the Gradle configuration and the `config/` folder. Liquibase's license (FSL-1.1) is
+currently allowed for that module only, pending the open question below.
+
+---
+
 ## Open questions
 
 Topics with **no decision**. Do not settle them implicitly in code; raise them with the
@@ -512,3 +559,7 @@ project owner and record the outcome as an ADR.
 | Containerizing the services (Dockerfile) and deployment | Only PostgreSQL runs in Docker today. |
 | API description (OpenAPI) | Not generated. |
 | Strictness of JSON input | Unknown fields are ignored and some type coercions are accepted (see [API standards](../standards/api-standards.md#3-request-dtos)). |
+| Liquibase license | Liquibase 5 (`liquibase-core`) is under the Functional Source License 1.1, not an OSI open-source license. It is allowed for that module in the license check (ADR-021) until the owner confirms it is acceptable, or decides to pin Liquibase 4.x (Apache-2.0) or use another tool. |
+| License policy | The license allowlist was derived from the dependencies in use; it is not a legal policy. |
+| Required pull request approvals | 0 while there is one maintainer; to be raised when a second reviewer joins. |
+| `develop` branch | Workflows and the ruleset already cover `develop`, but no `develop` branch or branching model (Git Flow vs trunk-based) has been decided. |

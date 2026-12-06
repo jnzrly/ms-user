@@ -15,7 +15,10 @@ implementation is [`ms-user`](../services/ms-user/architecture/project-structure
 | Use `Locale.ROOT` for case conversion of identifiers (`toLowerCase(Locale.ROOT)`), so results do not depend on the server's language (e.g. Turkish `I`). | **Standard** (ADR-007) |
 | Use `java.time` types; no `java.util.Date`. | **Proposed** |
 | Use of `var` | **Not yet standardized** (`ms-user` does not use it) |
-| Code formatting tool (Spotless, Checkstyle) | **Not yet standardized** (none configured; `ms-user` uses 4-space indentation and standard IntelliJ formatting) |
+| Code is formatted with Spotless (Palantir Java Format: 4-space indentation, 120 columns; IntelliJ import order; LF). Run `./gradlew spotlessApply` before committing; CI only checks. | **Standard** (ADR-021); formatter choice **Proposed** |
+| Checkstyle (`config/checkstyle/checkstyle.xml`) enforces naming, imports (no unused, duplicate or wildcard imports), braces and common coding mistakes; any violation fails the build. | **Standard** (ADR-021); rule set **Proposed** |
+
+Details: [Git, CI/CD and quality standards](git-and-ci-standards.md#4-build-and-code-quality).
 
 ### Comments
 

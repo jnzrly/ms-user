@@ -114,22 +114,24 @@ classes `<Domain>ApiIntegrationTest`. Test packages mirror the production packag
 ```bash
 ./gradlew test                              # all tests; Docker required
 ./gradlew test --tests '*UserServiceImplTest'   # one class
-./gradlew build                             # compile + tests + jar
+./gradlew build                             # compile + tests + coverage + quality checks + jar
+./gradlew test jacocoTestReport             # coverage report: build/reports/jacoco/test/html/index.html
 ```
 
 | Rule | Status |
 |---|---|
 | `./gradlew build` must pass before a change is considered done. | **Standard** |
+| Every pull request runs `./gradlew clean build` in CI (all tests, including integration tests with Testcontainers). | **Standard** (ADR-021) |
+| Line coverage of a service is at least **80 %** (JaCoCo, `jacocoTestCoverageVerification`, part of `build`). The threshold is the `coverageMinimum` property in `build.gradle`. Raise coverage with tests; do not lower the threshold or exclude code to pass. | **Standard** (ADR-021) |
 | Tests are written or updated in the same change as the code. | **Standard** (*Standards brief*: keep docs and implementation in sync; same principle for tests) |
 
 ## 9. Not yet standardized
 
 | Topic | Current state |
 |---|---|
-| Code coverage measurement and thresholds (JaCoCo) | Not configured |
 | Mutation testing in the build (PIT plugin, minimum score) | Not configured; `ms-user` was measured manually with a Gradle init script (90/90 mutants killed), see [ms-user testing](../services/ms-user/technical/testing.md#running-pit-yourself) |
 | Architecture tests (ArchUnit) enforcing layering and module rules | Not used |
 | Contract tests between services | No inter-service communication yet |
 | Performance / load tests | None |
 | Automated test of Liquibase rollbacks | Verified manually once for `ms-user` |
-| CI pipeline | No build or test pipeline. The only workflow, `.github/workflows/conventions.yml`, checks branch names and commit subjects on pull requests |
+| Per-class or per-package coverage thresholds | Only the service-wide line threshold (80 %) is enforced |

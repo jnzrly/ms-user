@@ -42,7 +42,8 @@ modules in `build.gradle`.
 
 ```bash
 ./gradlew test                  # all tests (Docker must be running)
-./gradlew build                 # compile + all tests + package the jar
+./gradlew build                 # compile + all tests + coverage (>= 80 %) + Checkstyle/Spotless/license checks + jar
+./gradlew test jacocoTestReport # coverage report: build/reports/jacoco/test/html/index.html
 ```
 
 Run a single class or method:
