@@ -10,6 +10,10 @@ import jakarta.validation.constraints.Size;
 import static com.commercex.user.dto.request.InputNormalizer.blankToNull;
 import static com.commercex.user.dto.request.InputNormalizer.lowerCase;
 import static com.commercex.user.dto.request.InputNormalizer.trim;
+import static com.commercex.user.dto.request.UserFieldRules.PHONE_MESSAGE;
+import static com.commercex.user.dto.request.UserFieldRules.PHONE_PATTERN;
+import static com.commercex.user.dto.request.UserFieldRules.USERNAME_MESSAGE;
+import static com.commercex.user.dto.request.UserFieldRules.USERNAME_PATTERN;
 
 /**
  * Body of {@code PUT /api/v1/users/{id}}. PUT replaces the whole editable state, so every
@@ -23,15 +27,13 @@ public record UpdateUserRequest(
 
         @NotBlank @Size(max = 50) String lastName,
 
-        // Checked after lower-casing, so only lowercase letters can remain
-        @NotBlank
-        @Size(min = 3, max = 50)
-        @Pattern(regexp = "^[a-z0-9._-]+$", message = "may contain only letters, digits, '.', '_' and '-'")
+        // Checked after lower-casing (see UserFieldRules)
+        @NotBlank @Size(min = 3, max = 50) @Pattern(regexp = USERNAME_PATTERN, message = USERNAME_MESSAGE)
         String username,
 
         @NotBlank @Email @Size(max = 100) String email,
 
-        @Pattern(regexp = "^\\+?[0-9]{7,15}$", message = "must be 7-15 digits, optionally starting with '+'")
+        @Pattern(regexp = PHONE_PATTERN, message = PHONE_MESSAGE)
         String phoneNumber,
 
         @NotNull UserStatus status) {

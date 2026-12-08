@@ -6,8 +6,6 @@ import com.commercex.user.dto.response.UserResponse;
 import com.commercex.user.entity.User;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-
 /**
  * Converts between user DTOs and the {@link User} entity.
  * <p>
@@ -49,9 +47,5 @@ public class UserMapper {
                 user.getStatus(),
                 user.getCreatedAt(),
                 user.getUpdatedAt());
-    }
-
-    public List<UserResponse> toResponseList(List<User> users) {
-        return users.stream().map(this::toResponse).toList();
     }
 }

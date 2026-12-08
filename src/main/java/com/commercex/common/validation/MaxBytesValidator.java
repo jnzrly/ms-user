@@ -16,6 +16,18 @@ public class MaxBytesValidator implements ConstraintValidator<MaxBytes, String> 
 
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {
-        return value == null || value.getBytes(StandardCharsets.UTF_8).length <= maxBytes;
+        if (value == null) {
+            return true;
+        }
+        // Every Java char becomes 1 to 3 bytes in UTF-8 (a surrogate pair: 2 chars, 4 bytes),
+        // so most values are decided by their length alone, without encoding them.
+        long chars = value.length();
+        if (chars > maxBytes) {
+            return false;
+        }
+        if (chars * 3 <= maxBytes) {
+            return true;
+        }
+        return value.getBytes(StandardCharsets.UTF_8).length <= maxBytes;
     }
 }

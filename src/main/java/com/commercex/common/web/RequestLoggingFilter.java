@@ -69,12 +69,13 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
 
     private static void logRequest(HttpServletRequest request, int status, long durationNanos) {
         long durationMillis = TimeUnit.NANOSECONDS.toMillis(durationNanos);
-        // getRequestURI() is the path without the query string
+        String method = request.getMethod();
+        String path = request.getRequestURI(); // the path without the query string
         log.atInfo()
-                .addKeyValue("http.request.method", request.getMethod())
-                .addKeyValue("url.path", request.getRequestURI())
+                .addKeyValue("http.request.method", method)
+                .addKeyValue("url.path", path)
                 .addKeyValue("http.response.status_code", status)
                 .addKeyValue("event.duration", durationNanos) // ECS: nanoseconds
-                .log("{} {} -> {} ({} ms)", request.getMethod(), request.getRequestURI(), status, durationMillis);
+                .log("{} {} -> {} ({} ms)", method, path, status, durationMillis);
     }
 }
