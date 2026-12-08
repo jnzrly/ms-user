@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -110,21 +109,5 @@ class UserMapperTest {
                         UserStatus.BLOCKED,
                         LocalDateTime.of(2026, 1, 2, 3, 4, 5, 6_000),
                         LocalDateTime.of(2026, 6, 7, 8, 9, 10, 11_000)));
-    }
-
-    @Test
-    void toResponseList_mapsEveryUserInOrder() {
-        User first = storedUser();
-        User second = storedUser();
-        second.setUsername("second");
-
-        List<UserResponse> responses = mapper.toResponseList(List.of(first, second));
-
-        assertThat(responses).extracting(UserResponse::username).containsExactly("aysel.m", "second");
-    }
-
-    @Test
-    void toResponseList_returnsEmptyListForNoUsers() {
-        assertThat(mapper.toResponseList(List.of())).isEmpty();
     }
 }

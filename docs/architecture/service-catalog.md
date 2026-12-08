@@ -26,13 +26,13 @@ documented here) when work on it starts.
 |---|---|
 | Status | Implemented — Phase 1 complete |
 | Purpose | Single owner of user data in CommerceX |
-| API | `/api/v1/users` — create, list, get, update (incl. block/unblock), delete. See [User API](../services/ms-user/api/user-api.md) |
+| API | `/api/v1/users` — create, list (paged), get, update (incl. block/unblock), delete. See [User API](../services/ms-user/api/user-api.md) |
 | Data | Table `users` in database `ms_user` |
 | Depends on | PostgreSQL only |
 | Used by | No other service yet |
 | Code location | Repository root (`src/`, `build.gradle`, `compose.yaml`) |
 | Local infrastructure | Container `ms-user-postgres`, volume `ms-user-postgres-data` |
-| Known limitations | No authentication, no pagination, hard delete, no optimistic locking. Full list: [ms-user limitations](../services/ms-user/README.md#current-limitations) |
+| Known limitations | No authentication, no filtering of the user list, hard delete, no optimistic locking. Full list: [ms-user limitations](../services/ms-user/README.md#current-limitations) |
 
 ### Overlap to resolve before `ms-auth`
 

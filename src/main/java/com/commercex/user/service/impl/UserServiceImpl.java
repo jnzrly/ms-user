@@ -4,14 +4,20 @@ import com.commercex.user.dto.request.CreateUserRequest;
 import com.commercex.user.dto.request.UpdateUserRequest;
 import com.commercex.user.dto.response.UserResponse;
 import com.commercex.user.entity.User;
+import com.commercex.user.entity.UserStatus;
 import com.commercex.user.exception.DuplicateEmailException;
 import com.commercex.user.exception.DuplicateUsernameException;
+import com.commercex.user.exception.UnsupportedSortException;
 import com.commercex.user.exception.UserNotFoundException;
 import com.commercex.user.mapper.UserMapper;
 import com.commercex.user.repository.UserRepository;
 import com.commercex.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +43,10 @@ import java.util.UUID;
 @Transactional(readOnly = true) // default for reads; write methods override it below
 public class UserServiceImpl implements UserService {
 
+    // Fields GET /api/v1/users can be sorted by (API name = entity field name). Anything else
+    // is rejected: sorting by e.g. the password hash would leak information about it.
+    public static final List<String> SORTABLE_FIELDS = List.of("createdAt", "updatedAt", "username", "email");
+
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -59,8 +69,19 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public List<UserResponse> getAll() {
-        return userMapper.toResponseList(userRepository.findAll());
+    public Page<UserResponse> getAll(Pageable pageable) {
+        for (Sort.Order order : pageable.getSort()) {
+            if (!SORTABLE_FIELDS.contains(order.getProperty())) {
+                throw new UnsupportedSortException(SORTABLE_FIELDS);
+            }
+        }
+        // id as the last sort key: users with equal values (e.g. the same createdAt) keep a
+        // fixed order, so no user appears on two pages or on none.
+        Pageable stable = PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                pageable.getSort().and(Sort.by("id")));
+        return userRepository.findAll(stable).map(userMapper::toResponse);
     }
 
     @Override
@@ -73,20 +94,24 @@ public class UserServiceImpl implements UserService {
     public UserResponse update(UUID id, UpdateUserRequest request) {
         User user = findUser(id);
 
-        if (userRepository.existsByUsernameAndIdNot(request.username(), id)) {
+        // Only a changed value can collide with another user, so an unchanged username or
+        // email (the common case) costs no query. The unique constraints stay the safety net.
+        if (!request.username().equals(user.getUsername())
+                && userRepository.existsByUsernameAndIdNot(request.username(), id)) {
             throw new DuplicateUsernameException();
         }
-        if (userRepository.existsByEmailAndIdNot(request.email(), id)) {
+        if (!request.email().equals(user.getEmail()) && userRepository.existsByEmailAndIdNot(request.email(), id)) {
             throw new DuplicateEmailException();
         }
 
         userMapper.updateEntity(request, user);
-        // Flushing now runs @PreUpdate, so the response carries the new updatedAt.
-        // (Without it, the UPDATE would only happen at commit, after the response was built.)
-        User saved = userRepository.saveAndFlush(user);
-        afterCommit(() ->
-                log.atInfo().addKeyValue("user.id", id).log("User updated: id={}, status={}", id, saved.getStatus()));
-        return userMapper.toResponse(saved);
+        // The user is managed, so save() is not needed. Flushing now runs @PreUpdate, so the
+        // response carries the new updatedAt (otherwise the UPDATE would only happen at
+        // commit, after the response was built).
+        userRepository.flush();
+        UserStatus status = user.getStatus();
+        afterCommit(() -> log.atInfo().addKeyValue("user.id", id).log("User updated: id={}, status={}", id, status));
+        return userMapper.toResponse(user);
     }
 
     @Override

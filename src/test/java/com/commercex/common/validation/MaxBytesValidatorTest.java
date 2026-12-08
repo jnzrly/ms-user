@@ -68,6 +68,30 @@ class MaxBytesValidatorTest {
                 .isEqualTo("must be at most 4 bytes long (UTF-8)");
     }
 
+    // The validator decides by length alone when it can (every char is 1-3 bytes) and only
+    // encodes the value in between. These cases sit on the edges of those shortcuts.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "a", // 1 char: 1 * 3 <= 4, accepted without encoding
+                "€", // 1 char, 3 bytes: the largest char that the shortcut accepts
+                "ab", // 2 chars: 2 * 3 > 4, so it must be encoded (2 bytes)
+                "😀" // 2 chars (a surrogate pair), 4 bytes: exactly the limit
+            })
+    void isValid_acceptsValuesAroundTheLengthShortcuts(String value) {
+        assertThat(validate(value)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "€€", // 2 chars, 6 bytes: needs encoding to be rejected
+                "a😀" // 3 chars, 5 bytes
+            })
+    void isValid_rejectsShortValuesWithTooManyBytes(String value) {
+        assertThat(validate(value)).hasSize(1);
+    }
+
     @Test
     void isValid_acceptsNull() {
         // null is @NotNull's job; @MaxBytes must not fail (or throw) on it

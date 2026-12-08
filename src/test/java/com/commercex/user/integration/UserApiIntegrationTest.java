@@ -116,7 +116,8 @@ class UserApiIntegrationTest {
 
         mockMvc.perform(get("/api/v1/users"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
 
         String update = """
                 {"firstName":"Johnny","lastName":"Doe","username":"johnny",
@@ -132,6 +133,46 @@ class UserApiIntegrationTest {
 
         mockMvc.perform(delete("/api/v1/users/{id}", id)).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/users/{id}", id)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void listIsPagedAndNewestFirstByDefault() throws Exception {
+        createUser("carol", "carol@example.com");
+        createUser("alice", "alice@example.com");
+        createUser("bob", "bob@example.com");
+
+        mockMvc.perform(get("/api/v1/users?size=2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].username").value("bob"))
+                .andExpect(jsonPath("$.content[1].username").value("alice"))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.page.size").value(2))
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.page.totalPages").value(2));
+
+        mockMvc.perform(get("/api/v1/users?size=2&page=1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].username").value("carol"));
+    }
+
+    @Test
+    void listCanBeSortedByAnAllowedFieldOnly() throws Exception {
+        createUser("carol", "carol@example.com");
+        createUser("alice", "alice@example.com");
+        createUser("bob", "bob@example.com");
+
+        mockMvc.perform(get("/api/v1/users?sort=username,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].username").value("alice"))
+                .andExpect(jsonPath("$.content[1].username").value("bob"))
+                .andExpect(jsonPath("$.content[2].username").value("carol"));
+
+        mockMvc.perform(get("/api/v1/users?sort=password"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail")
+                        .value("Sorting is supported only by: createdAt, updatedAt, username, email"));
     }
 
     @Test

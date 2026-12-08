@@ -39,27 +39,34 @@ public ResponseEntity<UserResponse> update(@PathVariable UUID id,
 public UserResponse update(UUID id, UpdateUserRequest request) {
     User user = findUser(id);                                        // 404 if missing
 
-    if (userRepository.existsByUsernameAndIdNot(request.username(), id)) {
+    if (!request.username().equals(user.getUsername())               // only if changed
+            && userRepository.existsByUsernameAndIdNot(request.username(), id)) {
         throw new DuplicateUsernameException();                       // 409
     }
-    if (userRepository.existsByEmailAndIdNot(request.email(), id)) {
+    if (!request.email().equals(user.getEmail())
+            && userRepository.existsByEmailAndIdNot(request.email(), id)) {
         throw new DuplicateEmailException();                          // 409
     }
 
     userMapper.updateEntity(request, user);
-    return userMapper.toResponse(userRepository.saveAndFlush(user));
+    userRepository.flush();
+    return userMapper.toResponse(user);
 }
 ```
 
-Two details worth understanding:
+Three details worth understanding:
 
 - **Uniqueness is checked before the entity is modified.** If the entity were changed first,
   Hibernate would flush the change to the database before running the `exists...` query
   (automatic flush), and the unique constraint would fail before the friendly check runs.
-- **`saveAndFlush` instead of `save`.** Flushing runs the `UPDATE` (and the `@PreUpdate`
-  callback that sets `updatedAt`) immediately, so the returned response already contains the
-  new `updatedAt`. Without the flush, the `UPDATE` would only run at commit, after the
-  response object was built.
+- **Only changed values are checked.** An unchanged username or email cannot collide with
+  another user (the unique constraint guarantees nobody else has it), so the query is
+  skipped. Most updates change neither, and then cost no uniqueness query at all.
+- **`flush()` and no `save()`.** The user was loaded in this transaction, so it is
+  *managed*: Hibernate writes its changes without `save()` (which would only call `merge`
+  on it). Flushing runs the `UPDATE` (and the `@PreUpdate` callback that sets `updatedAt`)
+  immediately, so the returned response already contains the new `updatedAt`. Without the
+  flush, the `UPDATE` would only run at commit, after the response object was built.
 
 ## How-to: add a field to the user
 
@@ -127,7 +134,9 @@ These affect how you write code today:
   calling.
 - **`BLOCKED` is only stored.** No code path behaves differently for blocked users.
 - **No optimistic locking.** Concurrent updates of the same user overwrite each other.
-- **No pagination.** Avoid building features on top of `getAll()` for large data.
+- **The list is paged, not filterable.** `getAll(Pageable)` sorts only by
+  `UserServiceImpl.SORTABLE_FIELDS`; a new sortable field must be added there (and to the
+  API documentation). There is no index on `created_at` yet.
 - **`findByUsername` / `findByEmail` are unused** repository methods prepared for later
   features.
 
