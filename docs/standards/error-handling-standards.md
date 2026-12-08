@@ -18,7 +18,7 @@ How all CommerceX services handle and report errors. Status labels are explained
 | Rule | Status |
 |---|---|
 | Business errors are **unchecked** exceptions (extend `RuntimeException`), so they need no `throws` clauses and roll back transactions. | **Proposed** |
-| Each service has abstract base exceptions in `common.exception`, one per HTTP category: `NotFoundException` (→ `404`), `ConflictException` (→ `409`). | **Proposed** (as in `ms-user`) |
+| Each service has abstract base exceptions in `common.exception`, one per HTTP category: `NotFoundException` (→ `404`), `ConflictException` (→ `409`), `BadRequestException` (→ `400`, for a well-formed request the API does not support, e.g. an unsortable field; added with ADR-022). | **Proposed** (as in `ms-user`) |
 | Domain-specific exceptions live in `<domain>.exception` and extend a base class: `UserNotFoundException extends NotFoundException`. | **Proposed** |
 | The global handler only knows the base classes, so new domain exceptions need no handler change. | **Proposed** |
 | Messages are short, English, written for the API client, and safe to show. | **Standard** (*Phase 1 brief*: meaningful errors) |
@@ -77,6 +77,7 @@ New services should copy this approach (**Proposed**).
 | Unknown enum value in body | `HttpMessageNotReadableException` (cause `InvalidFormatException`) | `400` | `Validation failed` + `errors` naming allowed values | **Proposed** |
 | Malformed / unreadable body | `HttpMessageNotReadableException` | `400` | `Malformed request body` | **Proposed** |
 | Invalid path variable (e.g. not a UUID) | `MethodArgumentTypeMismatchException` | `400` | Spring default | **Proposed** |
+| Unsupported request option (e.g. `sort` by a field that is not sortable) | `BadRequestException` subclass | `400` | specific message naming what is allowed | **Proposed** |
 | Resource does not exist | `NotFoundException` subclass | `404` | specific message | **Proposed** |
 | Unique value already used | `ConflictException` subclass | `409` | specific message | **Proposed** |
 | Database constraint violated (race condition) | `DataIntegrityViolationException` | `409` | `The request conflicts with existing data` | **Proposed** |
@@ -104,7 +105,8 @@ New services should copy this approach (**Proposed**).
 
 ## 6. Checklist for a new error case
 
-1. Can it be expressed by an existing base class (`NotFoundException`, `ConflictException`)?
+1. Can it be expressed by an existing base class (`NotFoundException`, `ConflictException`,
+   `BadRequestException`)?
    Then add a subclass in `<domain>.exception` — done.
 2. Otherwise propose a new category (base class + handler method + status) and record it
    here.

@@ -4,23 +4,34 @@ import com.commercex.user.dto.request.CreateUserRequest;
 import com.commercex.user.dto.response.UserResponse;
 import com.commercex.user.entity.UserStatus;
 import com.commercex.user.exception.DuplicateEmailException;
+import com.commercex.user.exception.UnsupportedSortException;
 import com.commercex.user.exception.UserNotFoundException;
 import com.commercex.user.service.UserService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -69,6 +80,7 @@ class UserControllerTest {
     @Test
     void everyResponseCarriesARequestId() throws Exception {
         when(userService.getById(any())).thenThrow(new UserNotFoundException(UUID.randomUUID()));
+        when(userService.getAll(any())).thenReturn(Page.empty());
 
         // a generated id on success and on errors
         mockMvc.perform(get("/api/v1/users")).andExpect(status().isOk()).andExpect(header().exists("X-Request-Id"));
@@ -78,6 +90,68 @@ class UserControllerTest {
         // a valid id sent by the client is returned unchanged
         mockMvc.perform(get("/api/v1/users").header("X-Request-Id", "client-req-1"))
                 .andExpect(header().string("X-Request-Id", "client-req-1"));
+    }
+
+    @Test
+    void getAll_returnsAPageInSpringDatasStableFormat() throws Exception {
+        UUID id = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now();
+        UserResponse user =
+                new UserResponse(id, "John", "Doe", "johndoe", "john@example.com", null, UserStatus.ACTIVE, now, now);
+        when(userService.getAll(any()))
+                .thenAnswer(inv -> new PageImpl<>(List.of(user), inv.getArgument(0, Pageable.class), 41));
+
+        mockMvc.perform(get("/api/v1/users"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.content[0].password").doesNotExist())
+                .andExpect(jsonPath("$.page.size").value(20))
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.totalElements").value(41))
+                .andExpect(jsonPath("$.page.totalPages").value(3));
+    }
+
+    @Test
+    void getAll_defaultsToFirstPageOf20NewestFirst() throws Exception {
+        when(userService.getAll(any())).thenReturn(Page.empty());
+
+        mockMvc.perform(get("/api/v1/users")).andExpect(status().isOk());
+
+        verify(userService).getAll(PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt")));
+    }
+
+    @Test
+    void getAll_passesPageSizeAndSortFromTheQuery() throws Exception {
+        when(userService.getAll(any())).thenReturn(Page.empty());
+
+        mockMvc.perform(get("/api/v1/users?page=2&size=5&sort=username,asc&sort=email,desc"))
+                .andExpect(status().isOk());
+
+        verify(userService).getAll(PageRequest.of(2, 5, Sort.by(Sort.Order.asc("username"), Sort.Order.desc("email"))));
+    }
+
+    @Test
+    void getAll_capsThePageSizeAt100() throws Exception {
+        when(userService.getAll(any())).thenReturn(Page.empty());
+
+        mockMvc.perform(get("/api/v1/users?size=100")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/users?size=101")).andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> requested = ArgumentCaptor.forClass(Pageable.class);
+        verify(userService, times(2)).getAll(requested.capture());
+        assertThat(requested.getAllValues()).extracting(Pageable::getPageSize).containsExactly(100, 100);
+    }
+
+    @Test
+    void getAll_returns400ForUnsupportedSortField() throws Exception {
+        when(userService.getAll(any())).thenThrow(new UnsupportedSortException(List.of("createdAt", "username")));
+
+        mockMvc.perform(get("/api/v1/users?sort=password"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("Sorting is supported only by: createdAt, username"))
+                .andExpect(jsonPath("$.instance").value("/api/v1/users"));
     }
 
     @Test
@@ -165,7 +239,7 @@ class UserControllerTest {
 
     @Test
     void unexpectedError_returns500WithoutInternalDetails() throws Exception {
-        when(userService.getAll()).thenThrow(new IllegalStateException("db password is hunter2"));
+        when(userService.getAll(any())).thenThrow(new IllegalStateException("db password is hunter2"));
 
         mockMvc.perform(get("/api/v1/users"))
                 .andExpect(status().isInternalServerError())

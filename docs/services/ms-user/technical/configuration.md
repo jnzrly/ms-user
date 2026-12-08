@@ -47,6 +47,11 @@ spring:
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
 
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+
 server:
   port: ${SERVER_PORT:8080}
 
@@ -79,6 +84,7 @@ logging:
 | `spring.jpa.open-in-view` | `false` | The database session ends with the service transaction. Prevents hidden queries from the web layer and holding connections during response rendering. |
 | `spring.jpa.hibernate.ddl-auto` | `validate` | Hibernate checks that entities match the tables but **never changes the schema**; Liquibase does that. |
 | `spring.liquibase.change-log` | `classpath:db/changelog/db.changelog-master.yaml` | Entry point for migrations. |
+| `spring.data.web.pageable.max-page-size` | `100` | Largest page `GET /api/v1/users` returns; a larger `?size=` is reduced to 100 ([ADR-022](../../../architecture/architecture-decisions.md#adr-022-paged-collection-endpoints)). The defaults (`size=20`, `sort=createdAt,desc`) are set on the controller with `@PageableDefault`. |
 | `server.port` | `${SERVER_PORT:8080}` | HTTP port. |
 | `logging.file.name` | `${LOG_FILE:}` | Empty by default: logs go to the console only. When set, the application **also** writes a log file (Spring Boot rotates it at 10 MB and keeps 7 days). |
 | `logging.structured.format.file` | `ecs` | The log file is JSON in [Elastic Common Schema](https://www.elastic.co/docs/reference/ecs) (one JSON object per line), built into Spring Boot. The console stays plain text. |

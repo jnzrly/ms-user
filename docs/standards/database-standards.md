@@ -108,7 +108,8 @@ Step-by-step example: [ms-user database migrations](../services/ms-user/technica
 | `spring.jpa.open-in-view: false` — no database access after the service returns. | **Standard** (*Phase 1 brief*) |
 | Business exceptions are unchecked, so they roll back the transaction automatically. | **Proposed** |
 | Check business rules **before** modifying managed entities (otherwise Hibernate's automatic flush can hit a constraint before the friendly check runs). | **Proposed** |
-| Use `saveAndFlush` when the response must contain values set at flush time (e.g. `updatedAt` from `@PreUpdate`). | **Proposed** |
+| Call `flush()` when the response must contain values set at flush time (e.g. `updatedAt` from `@PreUpdate`). An entity loaded in the same transaction is managed: change it and flush, without `save()` / `saveAndFlush()`. | **Proposed** (as in `ms-user`) |
+| Skip uniqueness queries for values an update does not change (they cannot collide). | **Proposed** (as in `ms-user`) |
 | Transactions spanning several services (sagas, outbox) | **Not yet standardized** |
 
 ## 9. Connection settings

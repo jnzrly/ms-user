@@ -23,6 +23,7 @@ what follows from it.
 | *ms-user implementation* | Code that exists, but whose design was chosen during implementation without separate approval |
 | *ELK request* | The owner's request to connect `ms-user` to Elasticsearch, Logstash and Kibana, the owner's choices on log transport, log format and where the stack lives, and the owner's approval of the result |
 | *Engineering standards brief* | The owner's brief that requested the Git conventions, CI checks, quality gates and security scans of ADR-021 |
+| *Pagination request* | The owner's request (2026-12-08) to page `GET /api/v1/users` using the convention proposed in the API standards |
 
 **Changing a decision.** Add a new ADR (or change the status of an existing one to
 *Deprecated* with a reference to its replacement). Do not silently edit the decision text of
@@ -53,6 +54,7 @@ an accepted ADR.
 | [019](#adr-019-local-log-stack-elk-with-ecs-json-log-files) | Local log stack (ELK) with ECS JSON log files | Accepted |
 | [020](#adr-020-request-ids-and-request-logging) | Request ids and request logging | Accepted |
 | [021](#adr-021-engineering-standards-enforced-in-ci) | Engineering standards enforced in CI | Accepted (tool choices Proposed) |
+| [022](#adr-022-paged-collection-endpoints) | Paged collection endpoints | Accepted (implementation details Proposed) |
 
 Topics that have **no decision yet** are listed under [Open questions](#open-questions).
 
@@ -539,6 +541,64 @@ currently allowed for that module only, pending the open question below.
 
 ---
 
+## ADR-022: Paged collection endpoints
+
+**Status:** Accepted — *Pagination request* (the owner approved the convention proposed in
+the API standards). The implementation details listed as *Proposed* below were chosen during
+implementation and are **Proposed**.
+
+**Context.** `GET /api/v1/users` loaded and returned every user in one response, in no
+defined order. With a growing table this makes response time and memory grow with the
+number of users, and clients could not rely on the order. Pagination was an open question
+with a proposed convention in the API standards.
+
+**Decision.**
+
+- Collection endpoints take Spring Data's `page` (0-based), `size` and `sort`
+  (`<field>,<asc|desc>`, repeatable) query parameters through a `Pageable` controller
+  parameter. Defaults: `page=0`, `size=20`, `sort=createdAt,desc`. Maximum `size`: `100`.
+- The response is Spring Data's stable page format (`PagedModel`):
+  `{"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}`.
+- Only fields explicitly allowed per endpoint can be sorted by; anything else → `400`.
+  `ms-user` allows `createdAt`, `updatedAt`, `username` and `email`.
+- *Proposed:* the maximum is enforced with `spring.data.web.pageable.max-page-size`, which
+  **reduces** a larger `size` to 100 instead of rejecting it; invalid `page`/`size` values
+  fall back to the defaults (Spring Data's behaviour).
+- *Proposed:* the allowed sort fields are checked in the service implementation; a
+  violation throws `UnsupportedSortException`, a subclass of the new base class
+  `common.exception.BadRequestException` (→ `400`), following the error-handling rule that
+  a new category gets a base class and one handler method.
+- *Proposed:* the service appends `id` as the last sort key, so users with equal sort
+  values (e.g. the same `createdAt`) have a fixed order and never skip or repeat between
+  pages.
+
+**Alternatives considered.**
+
+| Alternative | Why not |
+|---|---|
+| Keep returning a plain array, paged by query parameters only | Clients could not see the total or the number of pages. |
+| Serialize `Page<T>` directly | Spring Data warns that `PageImpl`'s JSON is not stable across versions; `PagedModel` is the supported format. |
+| Reject `size > 100` with `400` | Stricter, but needs custom code; Spring's built-in limit reduces the value. Can be changed if the owner prefers rejection. |
+| Let Spring Data reject unknown sort fields itself | It only rejects fields that do not exist (and with `500`, as `PropertyReferenceException`); existing but sensitive fields such as `password` would be sortable. |
+| Keyset (cursor) pagination | Faster on very large tables, but not what the convention proposes and not supported by `Pageable`. |
+
+**Consequences.**
+
+- **Breaking change inside `v1`.** The list response changed from a JSON array to a page
+  object. The API standards treat changing a response type as breaking (new version). It was
+  changed in place because no client uses the API yet (no other service exists, Phase 1);
+  later breaking changes need a new version.
+- Each list request runs two queries: the page (`LIMIT`/`OFFSET`) and a `count(*)` for the
+  totals. Very deep pages (`OFFSET` in the millions) get slower.
+- `created_at`, the default sort column, has **no index** yet, so PostgreSQL sorts the whole
+  table on every list request. `username` and `email` are indexed through their unique
+  constraints. Adding an index is a new Liquibase changeset; the index naming convention is
+  not yet standardized (see open questions).
+- A new collection endpoint (in any service) follows this ADR; the details are in the
+  [API standards](../standards/api-standards.md#6-pagination-and-sorting).
+
+---
+
 ## Open questions
 
 Topics with **no decision**. Do not settle them implicitly in code; raise them with the
@@ -550,7 +610,8 @@ project owner and record the outcome as an ADR.
 | Communication between services | Synchronous REST, asynchronous messaging (Kafka/RabbitMQ are on the roadmap), or both — and for which interactions. Nothing exists yet. |
 | Authentication and authorization design | Role of `ms-auth`, token format (JWT is mentioned in the roadmap), how other services validate requests, where user credentials live (currently in `ms-user`). |
 | Local port allocation | Which HTTP and database ports each service uses locally so several can run at once. |
-| Pagination response format | See [API standards](../standards/api-standards.md#6-pagination-and-sorting). |
+| Index on the default sort column | `GET /api/v1/users` sorts by `created_at`, which has no index ([ADR-022](#adr-022-paged-collection-endpoints)). Needs a decision on the index naming convention (`ix_<table>_<column>` is proposed in the database standards) before a changeset adds it. |
+| Filtering of collection endpoints | Paging and sorting exist (ADR-022); filter parameters (e.g. by status) are not designed. |
 | Response envelope | The Phase 1 brief listed a `common.response` package; `ms-user` returns resources directly without a wrapper. |
 | Machine-readable error codes | Clients currently distinguish errors by `detail` text. |
 | Optimistic locking (`@Version`) | Not used; concurrent updates overwrite each other. |

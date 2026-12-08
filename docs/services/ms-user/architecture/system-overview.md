@@ -10,7 +10,7 @@ In the current version it can:
 | Capability | Endpoint |
 |---|---|
 | Create (register) a user | `POST /api/v1/users` |
-| List all users | `GET /api/v1/users` |
+| List users, one page at a time (sortable) | `GET /api/v1/users` |
 | Get a user by id | `GET /api/v1/users/{id}` |
 | Replace a user's editable data, including blocking/unblocking | `PUT /api/v1/users/{id}` |
 | Delete a user | `DELETE /api/v1/users/{id}` |

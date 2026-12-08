@@ -2,15 +2,15 @@
 
 ## Overview
 
-The project has **131 automated tests** (counting each parameterized case) in four layers.
+The project has **156 automated tests** (counting each parameterized case) in four layers.
 Each layer tests something different and runs at a different speed.
 
 ```mermaid
 flowchart BT
-    comp["Component unit tests (92)<br/>DTO normalization + validation, mapper, entity,<br/>exception handler, validator, config, request filter — no Spring, no DB"]
-    unit["Service unit tests — UserServiceImplTest (17)<br/>business rules, repository mocked"]
-    web["Web-layer tests — UserControllerTest (13)<br/>HTTP, JSON, validation, error format; service mocked"]
-    it["Integration tests — UserApiIntegrationTest (9)<br/>full application + real PostgreSQL + Liquibase"]
+    comp["Component unit tests (96)<br/>DTO normalization + validation, mapper, entity,<br/>exception handler, validator, config, request filter — no Spring, no DB"]
+    unit["Service unit tests — UserServiceImplTest (31)<br/>business rules, repository mocked"]
+    web["Web-layer tests — UserControllerTest (18)<br/>HTTP, JSON, validation, error format; service mocked"]
+    it["Integration tests — UserApiIntegrationTest (11)<br/>full application + real PostgreSQL + Liquibase"]
     comp --> unit --> web --> it
 ```
 
@@ -18,7 +18,7 @@ flowchart BT
 |---|---|---|---|---|
 | `common.config.PasswordEncoderConfigTest` | Unit | none | none | The encoder is BCrypt (cost 10), salts every hash, matches only the original |
 | `common.exception.GlobalExceptionHandlerTest` | Unit | none | none | Log contents, parser-error branches and `instance` handling that HTTP tests cannot observe |
-| `common.validation.MaxBytesValidatorTest` | Unit (real Bean Validation) | none | none | `@MaxBytes` counts UTF-8 bytes, exactly at the limit is valid, `null` is valid |
+| `common.validation.MaxBytesValidatorTest` | Unit (real Bean Validation) | none | none | `@MaxBytes` counts UTF-8 bytes, exactly at the limit is valid, `null` is valid, the length shortcuts decide correctly |
 | `common.web.RequestLoggingFilterTest` | Unit (mock servlet objects) | none | none | Request id is generated or accepted, unsafe ids are replaced, MDC is set and cleared, the request line has no query string |
 | `user.dto.request.UserRequestNormalizationTest` | Unit | none | none | Trim / lower-case / blank → `null`; password untouched; `null` safe; locale-independent |
 | `user.dto.request.UserRequestValidationTest` | Unit (real Bean Validation) | none | none | Every field rule on both sides of its limit, with exact messages |
@@ -131,11 +131,19 @@ production classes except `MsUserApplication`:
 |---|---|---|---|---|
 | Before (27 tests) | 90 | 71 | 19 | 79 % |
 | After (121 tests) | 90 | **90** | **0** | **100 %** |
+| Pagination and optimizations (156 tests, 2026-12-08) | 122 | **119** | **3** (equivalent) | **98 %** (100 % of the non-equivalent mutants) |
 
 The 19 survivors before were: `MaxBytesValidator` (exact limit, `null`), `InputNormalizer`
 (`null` input), `User.onCreate` (preset status overwritten), `UserMapper` (phone number, last
 name, email unmapped), `PasswordEncoderConfig` (`null` bean) and `GlobalExceptionHandler`
 (logged constraint name, non-enum parse errors, `instance` handling).
+
+The 3 survivors now are **equivalent mutants** in `MaxBytesValidator`'s length shortcuts
+(removing either shortcut, or `chars * 3 <= max` → `<`): the value is then encoded and
+gets the same result, so no test can tell the difference. They are accepted as the price of
+the shortcut. The fourth survivor of that run, the request duration in
+`RequestLoggingFilter` (`end - start` → `end + start`), is now killed: the request-log test
+checks that the duration is a few digits of milliseconds.
 
 ### Running PIT yourself
 
@@ -180,11 +188,11 @@ red on the source line it changed.
 | Test class | Scenarios |
 |---|---|
 | `PasswordEncoderConfigTest` (3) | Hash starts with `$2a$10$`, is 60 characters and does not contain the password; matches only the exact password; two hashes of the same password differ |
-| `MaxBytesValidatorTest` (8) | 0 and exactly 4 bytes valid (ASCII, `ü`, `€`); 5 bytes invalid, including short-in-characters values; `null` valid; exact message |
+| `MaxBytesValidatorTest` (14) | 0 and exactly 4 bytes valid (ASCII, `ü`, `€`); 5 bytes invalid, including short-in-characters values; `null` valid; exact message; around the length shortcuts (1 char always ≤ 3 bytes, more chars than bytes always too long): `a`, `€`, `ab` and a surrogate pair `😀` (2 chars, 4 bytes) valid, `€€` and `a😀` invalid |
 | `UserRequestNormalizationTest` (7) | Names trimmed, username/email trimmed and lower-cased, phone trimmed, blank phone → `null`; password never changed; all-`null` input stays `null` (no exception) for both DTOs; status kept; Turkish locale still gives `tim`, not `tım` |
 | `UserRequestValidationTest` (45) | Valid requests pass; every missing required field is reported; names 50 ✔ / 51 ✘ (after trimming), whitespace-only ✘; username 3 and 50 ✔, 2 and 51 ✘, allowed/forbidden characters, readable pattern message; email 100 ✔ / 101 ✘, malformed ✘; password 7 ✘ (exact message), 8 and 72 ✔, 73 bytes ✘, 36 × `ü` ✔ / 37 × `ü` ✘, blank ✘; phone missing/blank/7/15 digits (with and without `+`) ✔, 6/16 digits and other formats ✘ with exact message; update requires every field except phone and applies the same field rules |
 | `UserTest` (5) | `onCreate`: both timestamps equal, UTC, truncated to microseconds; status defaults to `ACTIVE` but a preset `BLOCKED` is kept; `onUpdate`: refreshes `updatedAt` (UTC, microseconds), keeps `createdAt` |
-| `UserMapperTest` (7) | `toEntity` copies all five fields and leaves password, id, status and timestamps unset; `updateEntity` overwrites all six editable fields, clears the phone with `null`, keeps password, id and `createdAt`; `toResponse` equals the expected complete `UserResponse`; list mapping keeps order; empty list |
+| `UserMapperTest` (5) | `toEntity` copies all five fields and leaves password, id, status and timestamps unset; `updateEntity` overwrites all six editable fields, clears the phone with `null`, keeps password, id and `createdAt`; `toResponse` equals the expected complete `UserResponse` |
 | `RequestLoggingFilterTest` (6) | No header → UUID; valid client id kept; 64 characters ✔ / 65 ✘, line breaks and spaces replaced; MDC holds the id inside the chain and is empty afterwards; `POST /api/v1/users -> 201` logged without the query string; chain throws → `-> 500` logged and MDC cleared |
 | `GlobalExceptionHandlerTest` (11) | Constraint violation: `409`, generic detail, `instance`, constraint name logged, email **not** logged, `'unknown'` when no constraint is known; unreadable body: enum value → field name and allowed values (also for a nested path `account.status`), non-enum invalid value / unknown target type / broken JSON → `Malformed request body`; `handleExceptionInternal` adds the path as `instance`, keeps an existing one, skips non-servlet requests, leaves non-`ProblemDetail` bodies alone |
 
@@ -199,14 +207,21 @@ The repository and `PasswordEncoder` are Mockito mocks; `UserMapper` is the real
 | `create_rejectsDuplicateEmail` | Throws `DuplicateEmailException`; nothing is saved |
 | `create_doesNotHashPasswordWhenRequestIsRejected` | Duplicate → the (slow) encoder is never called |
 | `create_returnsWhatTheDatabaseSaved` | The response comes from the entity returned by `save` (with its generated id) |
-| `getAll_mapsEveryUser` | All users are returned, in repository order |
+| `getAll_mapsEveryUserOfThePage` | The users of the repository page are mapped in order; page number, size and total are kept |
+| `getAll_addsIdAsLastSortKeySoPagesAreStable` | The repository is queried with the requested page and sort plus `id` ascending as the last key |
+| `getAll_acceptsEverySortableField` (4) | `createdAt`, `updatedAt`, `username`, `email` are accepted |
+| `getAll_rejectsFieldsThatAreNotSortable` (5) | `password`, `id`, `phoneNumber`, `createdat` (wrong case), `unknown` → `UnsupportedSortException` with the exact message, also when listed after a valid field; the repository is not called |
 | `getById_returnsTheUser` | Found user is returned |
 | `getById_throwsWhenMissing` | Unknown id → `UserNotFoundException` with the id in the message |
 | `update_appliesChangesAndKeepsPassword` | Fields and status are updated; the password hash is untouched |
 | `update_checksUniquenessAgainstOtherUsersOnly` | Uses the `…AndIdNot` queries with the user's id, never the plain `existsBy…` |
 | `update_rejectsUsernameTakenByAnotherUser` | Username of another user → `DuplicateUsernameException` |
-| `update_rejectsEmailTakenByAnotherUser` | Email of another user → `DuplicateEmailException`; nothing saved |
-| `update_throwsWhenMissing` | Unknown id → `UserNotFoundException`; nothing saved |
+| `update_rejectsEmailTakenByAnotherUser` | Email of another user → `DuplicateEmailException`; nothing flushed |
+| `update_skipsUniquenessQueriesWhenUsernameAndEmailAreUnchanged` | Same username and email as stored → neither `…AndIdNot` query runs |
+| `update_checksOnlyTheEmailWhenOnlyTheEmailChanged` | Only the email query runs |
+| `update_checksOnlyTheUsernameWhenOnlyTheUsernameChanged` | Only the username query runs |
+| `update_flushesWithoutSavingTheManagedUser` | `flush()` is called; neither `save` nor `saveAndFlush` |
+| `update_throwsWhenMissing` | Unknown id → `UserNotFoundException`; nothing flushed |
 | `delete_removesTheFoundUser` | The found entity is passed to `delete` |
 | `delete_throwsWhenMissing` | Unknown id → `UserNotFoundException`; nothing deleted |
 | `changesAreLoggedWithTheIdButNoPersonalData` | Create, update and delete log the user id (and the new status); email, username, phone and password never appear |
@@ -227,6 +242,11 @@ The repository and `PasswordEncoder` are Mockito mocks; `UserMapper` is the real
 | `getById_returns404WhenMissing` | `404` with `detail` and `instance` |
 | `getById_returns400ForInvalidUuid` | `/users/not-a-uuid` → `400` with `status` and `instance`; service not called |
 | `databaseConstraintViolation_returns409WithoutDatabaseDetails` | `DataIntegrityViolationException` → `409` with the generic message only |
+| `getAll_returnsAPageInSpringDatasStableFormat` | `content` with the users (no `password`) and `page.size`, `number`, `totalElements`, `totalPages` |
+| `getAll_defaultsToFirstPageOf20NewestFirst` | No parameters → the service gets page 0, size 20, `createdAt` descending |
+| `getAll_passesPageSizeAndSortFromTheQuery` | `page`, `size` and two `sort` parameters reach the service unchanged |
+| `getAll_capsThePageSizeAt100` | `size=100` and `size=101` both reach the service as 100 |
+| `getAll_returns400ForUnsupportedSortField` | `UnsupportedSortException` → `400` with `detail` and `instance` |
 | `everyResponseCarriesARequestId` | `X-Request-Id` on `200` and `404` responses; a valid client id is returned unchanged |
 | `unexpectedError_returns500WithoutInternalDetails` | Any other exception → `500`; the exception message appears nowhere in the body |
 
@@ -236,10 +256,12 @@ The repository and `PasswordEncoder` are Mockito mocks; `UserMapper` is the real
 |---|---|
 | `requestIdIsReturnedAndOnEveryLogLineOfTheRequest` | `X-Request-Id: it-req-1` is returned; the console shows `[it-req-1]` in front of both the after-commit `User created` line and the request line; the email is not logged |
 | `fullCrudLifecycle` | Create → stored password is a BCrypt hash that matches the original, email lower-cased → get → list → update (incl. `BLOCKED`, phone cleared) → delete → `404` |
+| `listIsPagedAndNewestFirstByDefault` | Three users, `size=2` → the two newest, `page` metadata (size 2, number 0, 3 total, 2 pages); `page=1` → the oldest |
+| `listCanBeSortedByAnAllowedFieldOnly` | `sort=username,asc` → alphabetical; `sort=password` → `400` with the exact message |
 | `duplicateUsernameAndEmailAreRejected` | Duplicate username (different case) and duplicate email (different case) → `409` with the exact messages |
 | `updatingToAnotherUsersEmailIsRejected` | `PUT` with another user's email → `409` |
 | `updateKeepingOwnUsernameAndEmailSucceeds` | `PUT` keeping own username/email → `200`; `""` phone becomes `null` |
-| `updateRefreshesUpdatedAtInResponseAndKeepsCreatedAt` | The `PUT` response already has the new `updatedAt` (thanks to `saveAndFlush`), it equals the stored value, and `createdAt` is unchanged |
+| `updateRefreshesUpdatedAtInResponseAndKeepsCreatedAt` | The `PUT` response already has the new `updatedAt` (thanks to `flush()`), it equals the stored value, and `createdAt` is unchanged |
 | `updatingUnknownUserReturns404` | `PUT` on a random id → `404` |
 | `timestampsAreStoredInUtc` | `createdAt` is within one minute of the current UTC time |
 | `databaseRejectsDuplicateEmailEvenWithoutServiceCheck` | Saving a duplicate email directly through the repository → `DataIntegrityViolationException` (the unique constraint works) |
@@ -252,7 +274,7 @@ Starting the full application context in these tests also proves that the applic
 | Feature | Component | Service | Web | Integration |
 |---|---|---|---|---|
 | Create user | ✔ (mapper) | ✔ | ✔ | ✔ |
-| List users | ✔ (mapper) | ✔ | — | ✔ |
+| List users (paging, sorting) | ✔ (mapper) | ✔ | ✔ | ✔ |
 | Get user | ✔ (mapper) | ✔ | ✔ | ✔ |
 | Update user | ✔ (mapper) | ✔ | ✔ | ✔ |
 | Delete user | — | ✔ | — | ✔ |
@@ -266,20 +288,19 @@ Starting the full application context in these tests also proves that the applic
 | Liquibase migrations + schema validation | — | — | — | ✔ |
 | Request id, request log, change log | ✔ (filter) | ✔ (change log, after commit) | ✔ (header) | ✔ (header, log lines) |
 
-Line coverage of the production classes (measured by PIT) is 134 of 136 lines; no JaCoCo
-report is configured.
+Line coverage of the mutated production classes (measured by PIT) is 195 of 196 lines; the
+JaCoCo report of the build shows 206 of 208 lines for all production classes.
 
 ## Known testing limitations
 
 | Limitation | Effect |
 |---|---|
-| Mutation testing is not part of the build | The 100 % score is a snapshot; it is not re-checked automatically. Run PIT (see above) after larger changes. |
-| No code-coverage report in the build | Untested code is not reported automatically. |
+| Mutation testing is not part of the build | The score is a snapshot; it is not re-checked automatically. Run PIT (see above) after larger changes. |
 | Integration tests require Docker | Without Docker, `./gradlew test` and `./gradlew build` fail. |
 | No real concurrency test | The "two identical requests at the same moment" case is covered in two halves (constraint test + handler test), not by actually sending parallel requests. |
 | Liquibase rollback is not tested automatically | The rollback of changeset 001 was verified manually once. |
 | Some error paths only tested manually | `405`, `406`, `415`, unknown path, empty body, `Accept-Language` messages and database-unavailable `500` are not covered by automated HTTP tests. |
-| `GET /api/v1/users` and `DELETE` success not in the web-layer tests | Covered by the service unit tests and the integration test. |
+| `DELETE` success not in the web-layer tests | Covered by the service unit tests and the integration test. |
 | Timing in two tests | `UserTest` and the update integration test compare with the current clock (with a margin of seconds; the integration test sleeps 5 ms), because the entity has no injectable clock. |
 | No architecture tests | Module boundaries (e.g. "only use `UserService` from outside the module") are not checked automatically. |
-| No performance or load tests | Behaviour with many users (e.g. the unpaginated list) is untested. |
+| No performance or load tests | Behaviour with many users (e.g. deep pages, sorting without an index on `created_at`) is untested. |

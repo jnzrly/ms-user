@@ -85,6 +85,8 @@ class RequestLoggingFilterTest {
                 request, new MockHttpServletResponse(), (req, res) -> ((HttpServletResponse) res).setStatus(201));
 
         assertThat(output).contains("POST /api/v1/users -> 201 (");
+        // a real duration (end - start), not a clock value: at most a few digits of ms
+        assertThat(output).containsPattern("-> 201 \\(\\d{1,5} ms\\)");
         assertThat(output).doesNotContain("secret@example.com");
     }
 

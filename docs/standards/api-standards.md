@@ -21,7 +21,7 @@ Rules for the REST APIs of all CommerceX services. Status labels are explained i
 | Operation | Method | Path | Success | Body | Status |
 |---|---|---|---|---|---|
 | Create | `POST` | `/resources` | `201 Created` + `Location` header | created resource | **Standard** (*Phase 1 brief*: REST conventions) |
-| List | `GET` | `/resources` | `200 OK` | array (see pagination) | **Standard** |
+| List | `GET` | `/resources` | `200 OK` | one page (see [pagination](#6-pagination-and-sorting)) | **Standard** |
 | Read | `GET` | `/resources/{id}` | `200 OK` | resource | **Standard** |
 | Full update | `PUT` | `/resources/{id}` | `200 OK` | updated resource | **Standard** |
 | Delete | `DELETE` | `/resources/{id}` | `204 No Content` | none | **Standard** |
@@ -71,22 +71,23 @@ Rules for the REST APIs of all CommerceX services. Status labels are explained i
 
 ## 6. Pagination and sorting
 
-**Not yet standardized** — no service paginates yet. **ms-user deviation:**
-`GET /api/v1/users` returns all users in no defined order.
+**Standard** (ADR-022: the owner approved this convention, 2026-12-08) — every collection
+endpoint is paged. Implemented in `ms-user` (`GET /api/v1/users`).
 
-**Proposed** convention for collection endpoints, to be approved before the first one is
-built:
+| Aspect | Rule | Status |
+|---|---|---|
+| Query parameters | Spring Data defaults: `page` (0-based), `size`, `sort=<field>,<asc\|desc>` (repeatable) | **Standard** |
+| Defaults | `page=0`, `size=20`, a stable default sort (e.g. `createdAt,desc`) | **Standard** |
+| Maximum page size | `100` | **Standard** |
+| Implementation | `Pageable` controller parameter (`@PageableDefault`), `Page<T>` from the repository | **Standard** |
+| Response | Spring Data's stable page format (`PagedModel`): `{"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}` | **Standard** |
+| Sortable fields | Explicitly allowed per endpoint; unknown sort fields → `400` | **Standard** |
+| How the maximum is enforced | `spring.data.web.pageable.max-page-size: 100`: larger values are **reduced** to 100, not rejected (invalid `page`/`size` values fall back to the defaults) | **Proposed** (as in `ms-user`) |
+| Where sort fields are checked | A list of allowed fields in the service implementation; anything else throws a `BadRequestException` subclass | **Proposed** (as in `ms-user`) |
+| Stable order | The service appends `id` as the last sort key, so equal values never make rows skip or repeat between pages | **Proposed** (as in `ms-user`) |
+| Indexes for sort fields | Whether every default sort column gets an index | **Not yet standardized** (see ADR-022) |
 
-| Aspect | Proposal |
-|---|---|
-| Query parameters | Spring Data defaults: `page` (0-based), `size`, `sort=<field>,<asc\|desc>` (repeatable) |
-| Defaults | `page=0`, `size=20`, a stable default sort (e.g. `createdAt,desc`) |
-| Maximum page size | `100` |
-| Implementation | `Pageable` controller parameter, `Page<T>` from the repository |
-| Response | Spring Data's stable page format (`PagedModel`): `{"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}` |
-| Sortable fields | Explicitly allowed per endpoint; unknown sort fields → `400` |
-
-Example (proposed, not implemented):
+Example:
 
 ```http
 GET /api/v1/users?page=0&size=20&sort=createdAt,desc
