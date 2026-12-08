@@ -45,12 +45,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, ex.getMessage(), request);
     }
 
-    // Covers UnsupportedSortException and future "unsupported request" errors
-    @ExceptionHandler(BadRequestException.class)
-    public ProblemDetail handleBadRequest(BadRequestException ex, HttpServletRequest request) {
-        return problem(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
-    }
-
     // Covers DuplicateUsernameException, DuplicateEmailException, ...
     @ExceptionHandler(ConflictException.class)
     public ProblemDetail handleConflict(ConflictException ex, HttpServletRequest request) {

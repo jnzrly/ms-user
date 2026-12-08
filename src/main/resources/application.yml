@@ -23,12 +23,6 @@ spring:
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
 
-  data:
-    web:
-      pageable:
-        # Larger ?size= values are reduced to this, so one request cannot load every user
-        max-page-size: 100
-
 server:
   port: ${SERVER_PORT:8080}
 

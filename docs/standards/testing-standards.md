@@ -129,7 +129,7 @@ classes `<Domain>ApiIntegrationTest`. Test packages mirror the production packag
 
 | Topic | Current state |
 |---|---|
-| Mutation testing in the build (PIT plugin, minimum score) | Not configured; `ms-user` was measured manually with a Gradle init script (119/122 mutants killed, 3 equivalent), see [ms-user testing](../services/ms-user/technical/testing.md#running-pit-yourself) |
+| Mutation testing in the build (PIT plugin, minimum score) | Not configured; `ms-user` was measured manually with a Gradle init script (90/90 mutants killed), see [ms-user testing](../services/ms-user/technical/testing.md#running-pit-yourself) |
 | Architecture tests (ArchUnit) enforcing layering and module rules | Not used |
 | Contract tests between services | No inter-service communication yet |
 | Performance / load tests | None |

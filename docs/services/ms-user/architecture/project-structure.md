@@ -22,8 +22,7 @@ omitted).
     │   │   │   ├── exception
     │   │   │   │   ├── GlobalExceptionHandler.java     Turns exceptions into HTTP errors
     │   │   │   │   ├── NotFoundException.java          Base class → 404
-    │   │   │   │   ├── ConflictException.java          Base class → 409
-    │   │   │   │   └── BadRequestException.java        Base class → 400
+    │   │   │   │   └── ConflictException.java          Base class → 409
     │   │   │   ├── validation
     │   │   │   │   ├── MaxBytes.java                   Constraint: max UTF-8 byte length
     │   │   │   │   └── MaxBytesValidator.java
@@ -45,8 +44,7 @@ omitted).
     │   │       │   ├── request
     │   │       │   │   ├── CreateUserRequest.java      POST body (record)
     │   │       │   │   ├── UpdateUserRequest.java      PUT body (record)
-    │   │       │   │   ├── InputNormalizer.java        trim / lower-case / blank → null
-    │   │       │   │   └── UserFieldRules.java         Shared username / phone patterns
+    │   │       │   │   └── InputNormalizer.java        trim / lower-case / blank → null
     │   │       │   └── response
     │   │       │       └── UserResponse.java           Response body (record)
     │   │       ├── mapper
@@ -54,8 +52,7 @@ omitted).
     │   │       └── exception
     │   │           ├── UserNotFoundException.java      extends NotFoundException
     │   │           ├── DuplicateUsernameException.java extends ConflictException
-    │   │           ├── DuplicateEmailException.java    extends ConflictException
-    │   │           └── UnsupportedSortException.java   extends BadRequestException
+    │   │           └── DuplicateEmailException.java    extends ConflictException
     │   └── resources
     │       ├── application.yml
     │       └── db/changelog
@@ -94,7 +91,7 @@ Code that is not specific to users and could be reused by other modules. It cont
 | Package | Contents | Responsibility |
 |---|---|---|
 | `common.config` | `PasswordEncoderConfig` | Provides one `PasswordEncoder` bean (BCrypt, default strength 10). |
-| `common.exception` | `GlobalExceptionHandler`, `NotFoundException`, `ConflictException`, `BadRequestException` | Central error handling and the three abstract base exceptions that map to `404`, `409` and `400`. |
+| `common.exception` | `GlobalExceptionHandler`, `NotFoundException`, `ConflictException` | Central error handling and the two abstract base exceptions that map to `404` and `409`. |
 | `common.validation` | `@MaxBytes`, `MaxBytesValidator` | A Bean Validation constraint that limits the UTF-8 **byte** length of a string. |
 | `common.web` | `RequestLoggingFilter` | Servlet filter that runs first: sets the request id (`X-Request-Id` header, MDC `http.request.id`) and writes one log line per request ([ADR-020](../../../architecture/architecture-decisions.md#adr-020-request-ids-and-request-logging)). |
 
@@ -149,14 +146,14 @@ returns. The controller only ever receives DTOs, so it never needs the session.
 ### Repository methods
 
 `UserRepository extends JpaRepository<User, UUID>`. Besides the inherited methods
-(`save`, `findById`, `findAll(Pageable)`, `flush`, `delete`, ...), it declares:
+(`save`, `findById`, `findAll`, `delete`, ...), it declares:
 
 | Method | Used by the service? | Purpose |
 |---|---|---|
 | `existsByUsername(String)` | yes (`create`) | Is the username taken? |
 | `existsByEmail(String)` | yes (`create`) | Is the email taken? |
-| `existsByUsernameAndIdNot(String, UUID)` | yes (`update`, only when the username changed) | Is the username taken by **another** user? |
-| `existsByEmailAndIdNot(String, UUID)` | yes (`update`, only when the email changed) | Is the email taken by **another** user? |
+| `existsByUsernameAndIdNot(String, UUID)` | yes (`update`) | Is the username taken by **another** user? |
+| `existsByEmailAndIdNot(String, UUID)` | yes (`update`) | Is the email taken by **another** user? |
 | `findByUsername(String)` | no | Available for future use (e.g. login). |
 | `findByEmail(String)` | no | Available for future use. |
 
@@ -187,13 +184,14 @@ listed in the [User API](../api/user-api.md#validation-rules).
 
 ## Mapper
 
-`UserMapper` is a hand-written Spring `@Component` with three methods:
+`UserMapper` is a hand-written Spring `@Component` with four methods:
 
 | Method | Direction | Notes |
 |---|---|---|
 | `toEntity(CreateUserRequest)` | DTO → new entity | Does **not** set `id`, `status`, timestamps (set by JPA callbacks) or `password` (set by the service after hashing). |
 | `updateEntity(UpdateUserRequest, User)` | DTO → existing entity | Copies all editable fields including `status`. Never touches the password. |
 | `toResponse(User)` | entity → DTO | Copies everything except the password. |
+| `toResponseList(List<User>)` | entity list → DTO list | |
 
 **Why hand-written and not MapStruct?** With nine fields the mapper is short, every mapping
 decision is visible in plain Java, and there is no annotation processor to configure. Hashing

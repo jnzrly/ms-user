@@ -40,7 +40,7 @@ wrong content type) use the same shape as the service's errors.
 | `200 OK` | Success with body | `GET`, `PUT` |
 | `201 Created` | User created | `POST` |
 | `204 No Content` | User deleted | `DELETE` |
-| `400 Bad Request` | The request itself is invalid | Validation failure, malformed JSON, invalid UUID, unknown enum value, unsupported `sort` field |
+| `400 Bad Request` | The request itself is invalid | Validation failure, malformed JSON, invalid UUID, unknown enum value |
 | `404 Not Found` | User or path does not exist | Unknown user id, unknown URL |
 | `405 Method Not Allowed` | HTTP method not supported on this path | `PATCH` |
 | `406 Not Acceptable` | Requested response format not available | `Accept: application/xml` |
@@ -120,21 +120,6 @@ names.
 {
   "detail": "Failed to convert 'id' with value: 'not-a-uuid'",
   "instance": "/api/v1/users/not-a-uuid",
-  "status": 400,
-  "title": "Bad Request"
-}
-```
-
-### Unsupported sort field → `400`
-
-Returned by `GET /api/v1/users` when a `sort` parameter names a field that cannot be sorted
-by (see [List users](user-api.md#2-list-users-paged)). The rejected value is not repeated;
-the message lists the allowed fields.
-
-```json
-{
-  "detail": "Sorting is supported only by: createdAt, updatedAt, username, email",
-  "instance": "/api/v1/users",
   "status": 400,
   "title": "Bad Request"
 }

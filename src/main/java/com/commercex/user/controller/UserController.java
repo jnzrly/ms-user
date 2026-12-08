@@ -6,10 +6,6 @@ import com.commercex.user.dto.response.UserResponse;
 import com.commercex.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
-import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -45,13 +42,9 @@ public class UserController {
         return ResponseEntity.created(location).body(created);
     }
 
-    // ?page=0&size=20&sort=createdAt,desc (the defaults). size is capped at 100
-    // (spring.data.web.pageable.max-page-size). PagedModel is Spring Data's stable JSON shape:
-    // {"content": [...], "page": {"size", "number", "totalElements", "totalPages"}}
     @GetMapping
-    public ResponseEntity<PagedModel<UserResponse>> getAll(
-            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(new PagedModel<>(userService.getAll(pageable)));
+    public ResponseEntity<List<UserResponse>> getAll() {
+        return ResponseEntity.ok(userService.getAll());
     }
 
     @GetMapping("/{id}")

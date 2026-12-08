@@ -8,14 +8,13 @@ breaking change would get a new version instead of changing `v1`.
 | # | Method | Path | Purpose | Success |
 |---|---|---|---|---|
 | 1 | `POST` | [`/api/v1/users`](#1-create-a-user) | Create a user | `201 Created` |
-| 2 | `GET` | [`/api/v1/users`](#2-list-users-paged) | List users, one page at a time | `200 OK` |
+| 2 | `GET` | [`/api/v1/users`](#2-list-all-users) | List all users | `200 OK` |
 | 3 | `GET` | [`/api/v1/users/{id}`](#3-get-a-user-by-id) | Get one user | `200 OK` |
 | 4 | `PUT` | [`/api/v1/users/{id}`](#4-update-a-user) | Replace a user's editable data | `200 OK` |
 | 5 | `DELETE` | [`/api/v1/users/{id}`](#5-delete-a-user) | Delete a user | `204 No Content` |
 
-These five are the only endpoints the service has, and there are no other paths (no
-Actuator, no Swagger UI). Only the list endpoint has query parameters (`page`, `size`,
-`sort`); no endpoint has filters.
+These five are the only endpoints the service has. There are no query parameters on any
+endpoint, and no other paths (no Actuator, no Swagger UI).
 
 > **Security:** there is no authentication. Every endpoint can be called by anyone who can
 > reach the service. See [Limitations](../README.md#current-limitations).
@@ -226,95 +225,62 @@ Example — several invalid fields:
 
 ---
 
-## 2. List users (paged)
+## 2. List all users
 
 `GET /api/v1/users`
 
-Returns **one page** of users, newest first by default
-([ADR-022](../../../architecture/architecture-decisions.md#adr-022-paged-collection-endpoints)).
+Returns all users as a JSON array.
 
 | | |
 |---|---|
 | Headers | none required |
 | Path parameters | none |
+| Query parameters | none (no paging, sorting or filtering) |
 | Request body | none |
 
-### Query parameters
-
-All optional.
-
-| Name | Default | Description |
-|---|---|---|
-| `page` | `0` | Page number, **0-based**. Negative or non-numeric values are treated as `0`. |
-| `size` | `20` | Users per page, at most **`100`**: larger values are reduced to `100`; `0`, negative or non-numeric values give `20`. |
-| `sort` | `createdAt,desc` | `<field>` or `<field>,asc` / `<field>,desc` (default direction `asc`). Repeat the parameter to sort by several fields: `sort=username,asc&sort=email,desc`. |
-
-**Sortable fields:** `createdAt`, `updatedAt`, `username`, `email` (exact spelling). Any
-other field, including a misspelt direction (`sort=email,down` is read as the two fields
-`email` and `down`), is rejected with `400`. Users with equal values keep a fixed order
-(the service always sorts by `id` last), so paging through the list never skips or repeats
-a user, as long as no user is added or deleted meanwhile.
-
 ```bash
-curl "http://localhost:8080/api/v1/users?page=0&size=2&sort=username,asc"
+curl http://localhost:8080/api/v1/users
 ```
 
 ### Successful response: `200 OK`
 
-Spring Data's page format: the users in `content`, the paging information in `page`.
-
 ```json
-{
-  "content": [
-    {
-      "id": "061fee3e-9f65-410f-acd2-9cfdbe6fb028",
-      "firstName": "Aysel",
-      "lastName": "Mammadova",
-      "username": "aysel.m",
-      "email": "aysel.mammadova@example.com",
-      "phoneNumber": "+994501234567",
-      "status": "ACTIVE",
-      "createdAt": "2026-12-05T16:01:40.488404",
-      "updatedAt": "2026-12-05T16:01:40.488404"
-    },
-    {
-      "id": "aa18d0c9-7162-4565-89ff-83b0278fd608",
-      "firstName": "Rashad",
-      "lastName": "Aliyev",
-      "username": "rashad_a",
-      "email": "rashad.aliyev@example.com",
-      "phoneNumber": null,
-      "status": "ACTIVE",
-      "createdAt": "2026-12-05T16:01:40.858402",
-      "updatedAt": "2026-12-05T16:01:40.858402"
-    }
-  ],
-  "page": {
-    "size": 2,
-    "number": 0,
-    "totalElements": 3,
-    "totalPages": 2
+[
+  {
+    "id": "061fee3e-9f65-410f-acd2-9cfdbe6fb028",
+    "firstName": "Aysel",
+    "lastName": "Mammadova",
+    "username": "aysel.m",
+    "email": "aysel.mammadova@example.com",
+    "phoneNumber": "+994501234567",
+    "status": "ACTIVE",
+    "createdAt": "2026-12-05T16:01:40.488404",
+    "updatedAt": "2026-12-05T16:01:40.488404"
+  },
+  {
+    "id": "aa18d0c9-7162-4565-89ff-83b0278fd608",
+    "firstName": "Rashad",
+    "lastName": "Aliyev",
+    "username": "rashad_a",
+    "email": "rashad.aliyev@example.com",
+    "phoneNumber": null,
+    "status": "ACTIVE",
+    "createdAt": "2026-12-05T16:01:40.858402",
+    "updatedAt": "2026-12-05T16:01:40.858402"
   }
-}
+]
 ```
 
-| Field | Description |
-|---|---|
-| `content` | The [user objects](#the-user-object-userresponse) of this page. |
-| `page.size` | The page size actually used (after the limit of 100). |
-| `page.number` | This page's number (0-based). |
-| `page.totalElements` | Number of users in total. |
-| `page.totalPages` | Number of pages for this `size`. |
+If there are no users, the response is an empty array `[]` (still `200`).
 
-With no users, `content` is `[]` and `totalElements` and `totalPages` are `0` (still `200`).
-A page after the last one also returns `200` with an empty `content`.
+> **Limitations:** the list is **not paginated** — every user is loaded and returned in one
+> response — and the **order is not defined** (no `ORDER BY`). Do not rely on the order.
 
 ### Error responses
 
-| Status | When | `detail` |
-|---|---|---|
-| `400` | `sort` names a field that is not sortable | `Sorting is supported only by: createdAt, updatedAt, username, email` |
-| `500` | Unexpected error (e.g. database unavailable) | `An unexpected error occurred` |
+| Status | When |
+|---|---|
+| `500` | Unexpected error (e.g. database unavailable) |
 
 ---
 

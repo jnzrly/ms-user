@@ -30,7 +30,7 @@ com.commercex
 │   ├── config              PasswordEncoderConfig (BCrypt)
 │   ├── validation          @MaxBytes (byte-length limit, e.g. for BCrypt passwords)
 │   ├── web                 RequestLoggingFilter: X-Request-Id, one log line per request
-│   └── exception           GlobalExceptionHandler, NotFoundException, ConflictException, BadRequestException
+│   └── exception           GlobalExceptionHandler, NotFoundException, ConflictException
 ├── user                    the User Management module
 │   ├── controller          REST endpoints (HTTP only)
 │   ├── service / impl      business rules and transactions

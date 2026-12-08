@@ -26,14 +26,6 @@ classDiagram
         <<abstract>>
         common.exception
     }
-    class BadRequestException {
-        <<abstract>>
-        common.exception
-    }
-    class UnsupportedSortException {
-        user.exception
-        +UnsupportedSortException(Collection~String~ sortableFields)
-    }
     class UserNotFoundException {
         user.exception
         +UserNotFoundException(UUID id)
@@ -51,8 +43,6 @@ classDiagram
     NotFoundException <|-- UserNotFoundException
     ConflictException <|-- DuplicateUsernameException
     ConflictException <|-- DuplicateEmailException
-    RuntimeException <|-- BadRequestException
-    BadRequestException <|-- UnsupportedSortException
 ```
 
 | Exception | Package | Thrown by | Message | HTTP |
@@ -60,7 +50,6 @@ classDiagram
 | `UserNotFoundException` | `user.exception` | `UserServiceImpl.findUser` (used by get, update, delete) | `User not found with id: <id>` | `404` |
 | `DuplicateUsernameException` | `user.exception` | `UserServiceImpl.create` / `update` | `Username is already taken` | `409` |
 | `DuplicateEmailException` | `user.exception` | `UserServiceImpl.create` / `update` | `Email is already registered` | `409` |
-| `UnsupportedSortException` | `user.exception` | `UserServiceImpl.getAll` (a sort field outside `SORTABLE_FIELDS`) | `Sorting is supported only by: createdAt, updatedAt, username, email` | `400` |
 
 All are **unchecked** (`RuntimeException`), so they do not clutter method signatures, and
 Spring's `@Transactional` rolls back the transaction when they are thrown.
@@ -81,7 +70,6 @@ standard ones.
 | Handles | Method | Status | `detail` | Logging |
 |---|---|---|---|---|
 | `NotFoundException` (and subclasses) | `handleNotFound` | `404` | exception message | none |
-| `BadRequestException` (and subclasses) | `handleBadRequest` | `400` | exception message | none |
 | `ConflictException` (and subclasses) | `handleConflict` | `409` | exception message | none |
 | `DataIntegrityViolationException` | `handleDataIntegrity` | `409` | `The request conflicts with existing data` | `WARN` with the **constraint name only** |
 | `MethodArgumentNotValidException` (failed `@Valid`) | `handleMethodArgumentNotValid` (override) | `400` | `Validation failed` + `errors` map | none |
