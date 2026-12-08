@@ -100,6 +100,7 @@ New services should copy this approach (**Proposed**).
 | Tests do not write the log file. | **Standard** (ADR-019) |
 | Every request gets a request id (`X-Request-Id` header or a new UUID), kept in the MDC as `http.request.id` while the request is handled, so every log line of the request carries it. | **Standard** (ADR-020) |
 | One `INFO` line per request after the response, from a servlet filter: method, path (no query string), status, duration; as message and as ECS fields. No headers, body or client IP. | **Standard** (ADR-020) |
+| Client-supplied values in log lines (method, path) have control characters replaced (`_`), so a client cannot forge log lines (log injection). | **Proposed** (as in `ms-user`) |
 | Business changes (create, update, delete) are logged at `INFO` in the service with the entity id only, after the transaction committed. | **Standard** (ADR-020) |
 | Log levels per environment | **Not yet standardized** |
 

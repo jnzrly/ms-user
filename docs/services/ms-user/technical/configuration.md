@@ -294,7 +294,9 @@ UUID. The same id is returned in the `X-Request-Id` response header, so a log se
 ```
 
 Never logged: passwords, hashes, names, email addresses, phone numbers, request bodies,
-query strings, headers or client IPs. Expected client errors (`400`/`404`/`409`) have no
+query strings, headers or client IPs. Control characters in the method and path (e.g. a line
+break in a crafted URL) are replaced by `_`, so a client cannot forge extra log lines.
+Expected client errors (`400`/`404`/`409`) have no
 exception log, only the request line with their status. This matters because everything in
 the file becomes searchable in Kibana.
 

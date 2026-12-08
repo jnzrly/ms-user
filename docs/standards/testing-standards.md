@@ -36,7 +36,7 @@ HTTP tests. **Proposed** (as in `ms-user`).
 
 A test must fail when the code it covers is changed in a small but wrong way (a boundary
 `<=` → `<`, a removed call, a condition forced to `true`). Rules, all **Proposed** (as in
-`ms-user`, measured with PIT at a 100 % mutation score):
+`ms-user`, measured with PIT: every non-equivalent mutant is killed):
 
 | Rule | Example |
 |---|---|
