@@ -189,6 +189,15 @@ version is in a comment; Dependabot updates both) and cancel superseded pull req
 Every job that runs Gradle uses the local composite action `.github/actions/setup-build`
 (Temurin JDK 25 + Gradle with wrapper validation and the open-source cache).
 
+**Gradle cache: one writer.** All jobs share one cache entry (Gradle user home; the key is a
+hash of the build files), and an entry is never overwritten. Only **Gradle clean build** on a
+push to `main` writes it (`write-cache: 'true'`), because it is the only job that downloads
+every dependency; all other jobs, the dependency graph submission included, only read it.
+Otherwise the first job to finish wins: when that was the graph submission (POMs, no jars),
+every later job downloaded all jars from Maven Central again, and the parallel jobs were
+throttled with `429 Too Many Requests`. If a cache entry is ever incomplete, delete it
+(`gh cache delete <key>`); the next push to `main` writes a new one.
+
 **Why the quality gates are separate jobs.** Each job is its own status check, so each gate
 can be required on its own in the ruleset and a failure is visible by name on the pull
 request. **Gradle clean build** still runs everything, so it alone proves that the build

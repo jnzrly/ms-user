@@ -36,6 +36,8 @@ jobs:
 
       - name: Set up JDK 25 and Gradle
         uses: ./.github/actions/setup-build
+        with:
+          write-cache: 'true' # resolves every dependency, so its cache is complete
 
       - name: Build
         run: ./gradlew clean build --no-daemon
