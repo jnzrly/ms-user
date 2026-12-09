@@ -56,6 +56,9 @@ jobs:
         uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
+          # Resolves the dependency graph without downloading the jars: never write that
+          # incomplete cache (Gradle clean build writes it, see .github/actions/setup-build).
+          cache-read-only: true
 
       - name: Review dependency changes
         if: github.event_name == 'pull_request'

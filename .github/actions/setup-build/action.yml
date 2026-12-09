@@ -3,6 +3,15 @@ description: >
   Installs Eclipse Temurin JDK 25 and sets up Gradle (wrapper checksum validation,
   open-source cache). Used by every job that runs the Gradle wrapper; run actions/checkout first.
 
+inputs:
+  write-cache:
+    description: >
+      'true' only in the one job that resolves every dependency (Gradle clean build). That job
+      writes the Gradle cache on pushes to main; every other job only reads it, so a job that
+      downloads just part of the dependencies can never store an incomplete cache.
+    required: false
+    default: 'false'
+
 runs:
   using: composite
   steps:
@@ -16,3 +25,4 @@ runs:
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
         cache-provider: basic
+        cache-read-only: ${{ inputs.write-cache != 'true' || github.ref != 'refs/heads/main' }}
