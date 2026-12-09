@@ -142,7 +142,7 @@ Full details: [User API](api/user-api.md). Errors: [Error handling](api/error-ha
 ./gradlew test        # Docker must be running (integration tests use Testcontainers)
 ```
 
-156 tests: unit tests for each component (DTOs, mapper, entity, exception handler,
+158 tests: unit tests for each component (DTOs, mapper, entity, exception handler,
 validator, service), controller web-layer tests and full integration tests against a real
 PostgreSQL. PIT mutation testing kills 119 of 122 mutants; the other 3 are equivalent
 mutants that no test can detect (see [Testing](technical/testing.md#measured-result)).

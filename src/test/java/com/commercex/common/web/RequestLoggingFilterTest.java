@@ -91,6 +91,26 @@ class RequestLoggingFilterTest {
     }
 
     @Test
+    void logsControlCharactersInThePathAsUnderscores(CapturedOutput output) throws Exception {
+        // a line break in the path must not start a forged log line
+        MockHttpServletRequest request = request("GET", "/api/v1/users\r\nFAKE -> 200");
+
+        filter.doFilter(
+                request, new MockHttpServletResponse(), (req, res) -> ((HttpServletResponse) res).setStatus(404));
+
+        assertThat(output).contains("GET /api/v1/users_FAKE -> 200 -> 404 (");
+        assertThat(output).doesNotContain("users\r\nFAKE").doesNotContain("users\nFAKE");
+    }
+
+    @Test
+    void sanitizeForLog_replacesEachRunOfControlCharactersAndKeepsTheRest() {
+        assertThat(RequestLoggingFilter.sanitizeForLog("/a\tb\u0000\u001fc/ü ok"))
+                .isEqualTo("/a_b_c/ü ok");
+        assertThat(RequestLoggingFilter.sanitizeForLog("/api/v1/users")).isEqualTo("/api/v1/users");
+        assertThat(RequestLoggingFilter.sanitizeForLog(null)).isEmpty();
+    }
+
+    @Test
     void logsStatus500AndClearsMdcWhenTheChainThrows(CapturedOutput output) {
         MockHttpServletRequest request = request("GET", "/api/v1/users");
 

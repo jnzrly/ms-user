@@ -43,6 +43,9 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     // so anything else (spaces, line breaks, very long values) is replaced by a new id.
     private static final Pattern VALID_REQUEST_ID = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
 
+    // Compiled once: the request log runs on every request
+    private static final Pattern CONTROL_CHARACTERS = Pattern.compile("\\p{Cntrl}+");
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -69,10 +72,8 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
 
     private static void logRequest(HttpServletRequest request, int status, long durationNanos) {
         long durationMillis = TimeUnit.NANOSECONDS.toMillis(durationNanos);
-        String rawMethod = request.getMethod();
-        String rawPath = request.getRequestURI(); // the path without the query string
-        String method = sanitizeForLog(rawMethod);
-        String path = sanitizeForLog(rawPath);
+        String method = sanitizeForLog(request.getMethod());
+        String path = sanitizeForLog(request.getRequestURI()); // the path without the query string
         log.atInfo()
                 .addKeyValue("http.request.method", method)
                 .addKeyValue("url.path", path)
@@ -81,10 +82,9 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
                 .log("{} {} -> {} ({} ms)", method, path, status, durationMillis);
     }
 
-    private static String sanitizeForLog(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replaceAll("[\\p{Cntrl}]+", "_");
+    // Method and path come from the client. Control characters (e.g. a line break) could
+    // forge extra lines in the plain-text console log, so each run of them becomes one '_'.
+    static String sanitizeForLog(String value) {
+        return value == null ? "" : CONTROL_CHARACTERS.matcher(value).replaceAll("_");
     }
 }
